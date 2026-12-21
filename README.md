@@ -33,7 +33,7 @@ bash setup-cloud.sh
 source /workspace/neuromorphic-venv/bin/activate
 ```
 
-The script installs CPU PyTorch and loads the missing Python packages from pinned commits on the origin branches `models` and `utils` into the virtual environment. It expects the checkout at `/workspace/neuromorphic-encryption`.
+The script installs CPU PyTorch and verifies that Python loads the bundled `models` and `utils` packages from the checkout. It expects the checkout at `/workspace/neuromorphic-encryption`.
 
 
 ### 1. Train the Model
