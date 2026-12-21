@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 set -eo pipefail
-cd /workspace/neuromorphic-encryption
-python -m venv --system-site-packages /workspace/neuromorphic-venv
-source /workspace/neuromorphic-venv/bin/activate
+cd "$(dirname "${BASH_SOURCE[0]}")"
+venv_dir=.venv
+if [[ "$PWD" == /workspace/neuromorphic-encryption ]]; then
+    venv_dir=/workspace/neuromorphic-venv
+fi
+python -m venv --system-site-packages "$venv_dir"
+source "$venv_dir/bin/activate"
 python -m pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.8.0+cpu
 python -m pip install --no-cache-dir numpy==2.3.5 pillow==13.0.0 matplotlib==3.10.8
 python - <<'PY'
