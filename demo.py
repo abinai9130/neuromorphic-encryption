@@ -13,7 +13,6 @@ Usage:
 """
 
 import os
-import sys
 import argparse
 import numpy as np
 from PIL import Image
@@ -23,7 +22,8 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
 from models.unet import UNet
-from utils.speckle_physics import encrypt_image, generate_speckle_pattern
+from utils.speckle_physics import encrypt_image
+from utils.evaluation import pcc, score
 
 
 def load_image(path: str, size: int = 128) -> np.ndarray:
@@ -50,30 +50,6 @@ def create_test_image(size: int = 128, content: str = 'N') -> np.ndarray:
     y = (size - th) // 2 - bbox[1]
     draw.text((x, y), content, fill=255, font=font)
     return np.array(img).astype(np.float64) / 255.0
-
-
-def compute_psnr(original: np.ndarray, reconstructed: np.ndarray) -> float:
-    """Compute Peak Signal-to-Noise Ratio."""
-    mse = np.mean((original - reconstructed) ** 2)
-    if mse == 0:
-        return float('inf')
-    return 10 * np.log10(1.0 / mse)
-
-
-def compute_ssim_simple(img1: np.ndarray, img2: np.ndarray) -> float:
-    """Compute a simplified SSIM."""
-    C1 = (0.01 * 1.0) ** 2
-    C2 = (0.03 * 1.0) ** 2
-    
-    mu1 = np.mean(img1)
-    mu2 = np.mean(img2)
-    sigma1_sq = np.var(img1)
-    sigma2_sq = np.var(img2)
-    sigma12 = np.mean((img1 - mu1) * (img2 - mu2))
-    
-    ssim = ((2 * mu1 * mu2 + C1) * (2 * sigma12 + C2)) / \
-           ((mu1 ** 2 + mu2 ** 2 + C1) * (sigma1_sq + sigma2_sq + C2))
-    return float(ssim)
 
 
 def decrypt_image(model, autocorrelation: np.ndarray, device: torch.device) -> np.ndarray:
@@ -106,7 +82,7 @@ def run_full_pipeline(image: np.ndarray, model, device, key_seed: int = 42,
     autocorr, intermediates = encrypt_image(
         image, key_seed=key_seed, num_shifts=3, shift_pixels=2
     )
-    print(f"    Key seed: {key_seed}")
+    print(f"    Scattering seed: {key_seed}")
     print(f"    Speckle pattern shape: {intermediates['speckle'].shape}")
     print(f"    Accumulated events shape: {intermediates['accumulated_events'].shape}")
     print(f"    Autocorrelation shape: {autocorr.shape}")
@@ -116,33 +92,20 @@ def run_full_pipeline(image: np.ndarray, model, device, key_seed: int = 42,
     decrypted = decrypt_image(model, autocorr, device)
     print(f"    Decrypted image shape: {decrypted.shape}")
     
-    # === VERIFICATION ===
-    print("\n[3] VERIFYING DECRYPTION...")
-    psnr = compute_psnr(image.astype(np.float32), decrypted)
-    ssim = compute_ssim_simple(image.astype(np.float32), decrypted)
-    correlation = np.corrcoef(image.flatten(), decrypted.flatten())[0, 1]
-    
-    print(f"    PSNR:  {psnr:.2f} dB")
-    print(f"    SSIM:  {ssim:.4f}")
+    print("\n[3] RECONSTRUCTION QUALITY...")
+    metrics = score(image, decrypted)
+    correlation = metrics["pcc"]
+    print(f"    PSNR:  {metrics['psnr_db']:.2f} dB")
+    print(f"    SSIM:  {metrics['ssim']:.4f}")
     print(f"    PCC:   {correlation:.4f}")
-    
-    # Threshold-based authentication
-    auth_threshold = 0.5  # Correlation threshold for authentication
-    is_authentic = correlation > auth_threshold
-    print(f"\n    Authentication: {'PASS ✓' if is_authentic else 'FAIL ✗'} "
-          f"(threshold: {auth_threshold}, correlation: {correlation:.4f})")
-    
-    # === WRONG KEY TEST ===
-    print("\n[4] TESTING WITH WRONG KEY...")
-    wrong_autocorr, _ = encrypt_image(image, key_seed=key_seed + 12345, 
-                                       num_shifts=3, shift_pixels=2)
-    wrong_decrypted = decrypt_image(model, wrong_autocorr, device)
-    wrong_corr = np.corrcoef(image.flatten(), wrong_decrypted.flatten())[0, 1]
-    wrong_auth = wrong_corr > auth_threshold
-    print(f"    Wrong key correlation: {wrong_corr:.4f}")
-    print(f"    Authentication: {'PASS ✓' if wrong_auth else 'FAIL ✗'} "
-          f"(expected FAIL with wrong key)")
-    
+
+    print("\n[4] REPEATING SIMULATION WITH ANOTHER SCATTERING SEED...")
+    alternate, _ = encrypt_image(image, key_seed=key_seed + 12345,
+                                 num_shifts=3, shift_pixels=2)
+    alternate_dec = decrypt_image(model, alternate, device)
+    alternate_corr = pcc(image, alternate_dec)
+    print(f"    Alternate seed PCC: {alternate_corr:.4f}")
+
     # === VISUALIZATION ===
     print("\n[5] GENERATING VISUALIZATION...")
     
@@ -150,7 +113,7 @@ def run_full_pipeline(image: np.ndarray, model, device, key_seed: int = 42,
     
     # Row 1: Full pipeline
     ax1 = fig.add_subplot(2, 4, 1)
-    ax1.imshow(image, cmap='gray')
+    ax1.imshow(image, cmap='gray', vmin=0, vmax=1)
     ax1.set_title('1. Original\n(Plaintext)', fontsize=11, fontweight='bold')
     ax1.axis('off')
     
@@ -177,50 +140,50 @@ def run_full_pipeline(image: np.ndarray, model, device, key_seed: int = 42,
     ax5.axis('off')
     
     ax6 = fig.add_subplot(2, 4, 6)
-    ax6.imshow(decrypted, cmap='gray')
-    ax6.set_title(f'6. Decrypted (Correct Key)\nPCC={correlation:.3f}', 
-                  fontsize=11, fontweight='bold', color='green')
+    ax6.imshow(decrypted, cmap='gray', vmin=0, vmax=1)
+    ax6.set_title(f'6. Reconstruction (First Seed)\nPCC={correlation:.3f}',
+                  fontsize=11, fontweight='bold')
     ax6.axis('off')
     
     ax7 = fig.add_subplot(2, 4, 7)
-    ax7.imshow(wrong_decrypted, cmap='gray')
-    ax7.set_title(f'7. Decrypted (Wrong Key)\nPCC={wrong_corr:.3f}', 
-                  fontsize=11, color='red')
+    ax7.imshow(alternate_dec, cmap='gray', vmin=0, vmax=1)
+    ax7.set_title(f'7. Reconstruction (Second Seed)\nPCC={alternate_corr:.3f}',
+                  fontsize=11)
     ax7.axis('off')
     
     ax8 = fig.add_subplot(2, 4, 8)
-    ax8.imshow(image, cmap='gray')
+    ax8.imshow(image, cmap='gray', vmin=0, vmax=1)
     ax8.set_title('8. Ground Truth\n(Original)', fontsize=11)
     ax8.axis('off')
     
-    plt.suptitle('Neuromorphic Encryption: Full Pipeline Demonstration\n'
-                 '(Zhu et al., Advanced Photonics Nexus, 2024)', 
-                 fontsize=14, fontweight='bold', y=1.02)
+    plt.suptitle("Simulated event imaging and U-Net reconstruction",
+                 fontsize=14, fontweight="bold", y=1.02)
     plt.tight_layout()
     
     save_path = os.path.join(save_dir, 'full_pipeline_demo.png')
-    plt.savefig(save_path, dpi=150, bbox_inches='tight')
+    plt.savefig(save_path, dpi=300, bbox_inches='tight')
     plt.close()
     print(f"    Saved to: {save_path}")
     
     # === ROBUSTNESS TEST ===
-    print("\n[6] ROBUSTNESS TEST (Noise & Cropping)...")
+    print("\n[6] ROBUSTNESS TEST (Noise & Masking)...")
     
     fig, axes = plt.subplots(2, 4, figsize=(16, 8))
     
     # Noise tests
+    rng = np.random.default_rng(key_seed)
     noise_levels = [0.01, 0.05, 0.1, 0.2]
-    for i, noise_var in enumerate(noise_levels):
-        noisy_autocorr = autocorr + np.random.normal(0, noise_var, autocorr.shape)
+    for i, noise_std in enumerate(noise_levels):
+        noisy_autocorr = autocorr + rng.normal(0, noise_std, autocorr.shape)
         noisy_autocorr = np.clip(noisy_autocorr, 0, 1)
         noisy_dec = decrypt_image(model, noisy_autocorr, device)
-        noisy_pcc = np.corrcoef(image.flatten(), noisy_dec.flatten())[0, 1]
+        noisy_pcc = pcc(image, noisy_dec)
         
-        axes[0, i].imshow(noisy_dec, cmap='gray')
-        axes[0, i].set_title(f'Noise σ²={noise_var}\nPCC={noisy_pcc:.3f}', fontsize=10)
+        axes[0, i].imshow(noisy_dec, cmap='gray', vmin=0, vmax=1)
+        axes[0, i].set_title(f'Noise σ={noise_std}\nPCC={noisy_pcc:.3f}', fontsize=10)
         axes[0, i].axis('off')
     
-    # Cropping tests
+    # Masking tests
     crop_ratios = [1/16, 1/8, 1/4, 1/2]
     h, w = autocorr.shape
     for i, ratio in enumerate(crop_ratios):
@@ -230,19 +193,19 @@ def run_full_pipeline(image: np.ndarray, model, device, key_seed: int = 42,
         cropped[:crop_h, :crop_w] = 0  # Zero out a portion
         
         cropped_dec = decrypt_image(model, cropped, device)
-        cropped_pcc = np.corrcoef(image.flatten(), cropped_dec.flatten())[0, 1]
+        cropped_pcc = pcc(image, cropped_dec)
         
-        axes[1, i].imshow(cropped_dec, cmap='gray')
-        axes[1, i].set_title(f'Crop {ratio:.2f}\nPCC={cropped_pcc:.3f}', fontsize=10)
+        axes[1, i].imshow(cropped_dec, cmap='gray', vmin=0, vmax=1)
+        axes[1, i].set_title(f'Masked area {crop_h * crop_w / (h * w):.1%}\nPCC={cropped_pcc:.3f}', fontsize=10)
         axes[1, i].axis('off')
     
     axes[0, 0].set_ylabel('Gaussian Noise', fontsize=12, fontweight='bold')
-    axes[1, 0].set_ylabel('Cropping', fontsize=12, fontweight='bold')
+    axes[1, 0].set_ylabel('Masking', fontsize=12, fontweight='bold')
     
-    plt.suptitle('Robustness Test: Decryption under Noise & Cropping', fontsize=14)
+    plt.suptitle('Robustness Test: Decryption under Noise & Masking', fontsize=14)
     plt.tight_layout()
     save_path = os.path.join(save_dir, 'robustness_test.png')
-    plt.savefig(save_path, dpi=150, bbox_inches='tight')
+    plt.savefig(save_path, dpi=300, bbox_inches='tight')
     plt.close()
     print(f"    Saved to: {save_path}")
     
@@ -251,11 +214,10 @@ def run_full_pipeline(image: np.ndarray, model, device, key_seed: int = 42,
     print("=" * 60)
     
     return {
-        'psnr': psnr,
-        'ssim': ssim,
+        'psnr': metrics['psnr_db'],
+        'ssim': metrics['ssim'],
         'correlation': correlation,
-        'is_authentic': is_authentic,
-        'wrong_key_correlation': wrong_corr,
+        'alternate_seed_correlation': alternate_corr,
     }
 
 
@@ -268,7 +230,7 @@ def main():
     parser.add_argument('--image_size', type=int, default=128,
                         help='Image size (must match training)')
     parser.add_argument('--key', type=int, default=42,
-                        help='Encryption key (random seed)')
+                        help='Simulation scattering seed')
     parser.add_argument('--save_dir', type=str, default='outputs',
                         help='Output directory')
     parser.add_argument('--letter', type=str, default='N',
@@ -282,7 +244,7 @@ def main():
     
     # Load model
     print(f"\nLoading model from: {args.model}")
-    checkpoint = torch.load(args.model, map_location=device, weights_only=False)
+    checkpoint = torch.load(args.model, map_location=device, weights_only=True)
     
     image_size = checkpoint.get('image_size', args.image_size)
     args.image_size = image_size  # Use the training size

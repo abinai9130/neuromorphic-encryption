@@ -8,7 +8,7 @@ fi
 python -m venv --system-site-packages "$venv_dir"
 source "$venv_dir/bin/activate"
 python -m pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.8.0+cpu
-python -m pip install --no-cache-dir numpy==2.3.5 pillow==13.0.0 matplotlib==3.10.8
+python -m pip install --no-cache-dir numpy==2.3.5 pillow==13.0.0 matplotlib==3.10.8 scikit-image==0.25.2
 python - <<'PY'
 from pathlib import Path
 
