@@ -28,6 +28,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
 from models.unet import UNet, NPCCLoss, CombinedLoss
+from utils.reproducibility import record_run, seed_training
 from utils.dataset import NeuromorphicEncryptionDataset
 
 
@@ -135,8 +136,9 @@ def main():
     parser.add_argument('--checkpoint_dir', type=str, default='checkpoints',
                         help='Directory to save model checkpoints')
     
-    parser.add_argument('--seed', type=int, default=42, help='Source split and evaluation seed')
+    parser.add_argument('--seed', type=int, default=42, help='Training, split and evaluation seed')
     args = parser.parse_args()
+    generator = seed_training(args.seed)
     
     # Setup
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -159,7 +161,7 @@ def main():
     train_dataset, val_dataset, test_dataset = dataset.split()
 
     train_loader = DataLoader(train_dataset, batch_size=args.batch_size, 
-                              shuffle=True, num_workers=0)
+                              shuffle=True, generator=generator, num_workers=0)
     val_loader = DataLoader(val_dataset, batch_size=args.batch_size, 
                             shuffle=False, num_workers=0)
     
@@ -175,6 +177,8 @@ def main():
     criterion = CombinedLoss(npcc_weight=1.0, mse_weight=0.5)
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=1e-5)
     scheduler = CosineAnnealingLR(optimizer, T_max=args.epochs, eta_min=1e-6)
+    config = record_run(args.save_dir, 'train.py', device, optimizer, scheduler,
+                        **vars(args))
     
     # Training loop
     print(f"\n=== Training for {args.epochs} epochs ===")
@@ -207,6 +211,7 @@ def main():
         if val_loss < best_val_loss:
             best_val_loss = val_loss
             torch.save({
+                'config': config,
                 'epoch': epoch,
                 'model_state_dict': model.state_dict(),
                 'optimizer_state_dict': optimizer.state_dict(),
@@ -221,6 +226,7 @@ def main():
     
     # Save final model
     torch.save({
+        'config': config,
         'epoch': args.epochs - 1,
         'model_state_dict': model.state_dict(),
         'optimizer_state_dict': optimizer.state_dict(),

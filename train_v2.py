@@ -13,6 +13,7 @@ import matplotlib.pyplot as plt
 import argparse
 
 from models.unet import UNet, CombinedLoss
+from utils.reproducibility import record_run, seed_training
 from utils.dataset import NeuromorphicEncryptionDataset
 
 
@@ -61,8 +62,9 @@ def materialize(dataset):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--seed', type=int, default=42, help='Source split and evaluation seed')
+    parser.add_argument('--seed', type=int, default=42, help='Training, split and evaluation seed')
     args = parser.parse_args()
+    generator = seed_training(args.seed)
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f"Device: {device}")
     os.makedirs('outputs', exist_ok=True)
@@ -92,7 +94,7 @@ def main():
         num_shifts_range=(2, 6), seed=args.seed,
     ).split()
     print(f"Train: {len(train)}, Val: {len(val)}, Test reserved: {len(test)}")
-    train_dl = DataLoader(materialize(train), batch_size=BS, shuffle=True)
+    train_dl = DataLoader(materialize(train), batch_size=BS, shuffle=True, generator=generator)
     val_dl = DataLoader(materialize(val), batch_size=BS)
 
     model = UNet(1, 1, features=[32, 64, 128, 256]).to(device)
@@ -101,6 +103,11 @@ def main():
     criterion = CombinedLoss(1.0, 0.5)
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3, weight_decay=1e-5)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, EPOCHS, eta_min=1e-6)
+    config = record_run(
+        'outputs', 'train_v2.py', device, optimizer, sched,
+        seed=args.seed, epochs=EPOCHS, batch_size=BS, image_size=SIZE,
+        samples_per_image=N_SCATTER, image_dir=custom_dir,
+    )
     
     best_val = float('inf')
     tlosses, vlosses = [], []
@@ -135,12 +142,12 @@ def main():
         
         if vl < best_val:
             best_val = vl
-            torch.save({'epoch':ep, 'model_state_dict':model.state_dict(),
+            torch.save({'config': config, 'epoch':ep, 'model_state_dict':model.state_dict(),
                         'optimizer_state_dict':optimizer.state_dict(),
                         'val_loss':vl, 'image_size':SIZE},
                        'checkpoints/best_model.pth')
     
-    torch.save({'epoch':EPOCHS-1, 'model_state_dict':model.state_dict(),
+    torch.save({'config': config, 'epoch':EPOCHS-1, 'model_state_dict':model.state_dict(),
                 'optimizer_state_dict':optimizer.state_dict(),
                 'val_loss':vlosses[-1], 'image_size':SIZE},
                'checkpoints/final_model.pth')

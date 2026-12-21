@@ -111,7 +111,21 @@ still need manual grouping before use.
 
 Use `--seed 42` (the default) with the same ordered sources and preprocessing
 to reproduce the split and held-out samples. Only training uses random flips
-and rotations. Training itself remains stochastic. Earlier validation scores
+and rotations. The seed also controls Python, NumPy, PyTorch initialization, training
+augmentation and batch shuffling. Both trainers enable deterministic PyTorch
+operations. Unsupported operations may raise an error. Exact reproduction
+requires matching inputs, code, hardware, software, fonts and thread counts.
+
+For a short CPU experiment on a CPU-only installation, run
+
+```bash
+OMP_NUM_THREADS=2 python train.py --seed 17 --epochs 1 --image_size 32 --samples_per_image 1
+```
+
+Both trainers write `run_config.json` in the results directory (default
+`outputs/`) and embed the same settings in best and final checkpoints under
+`config`. Save copies before rerunning because filenames are reused.
+The seed must be an integer from 0 through 4294967295. Earlier validation scores
 used a different split and should be recorded separately.
 
 Run `python -m unittest discover -s tests` to check these guarantees.
