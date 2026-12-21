@@ -10,10 +10,10 @@ from PIL import Image, ImageDraw, ImageFont
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-import time
+import argparse
 
 from models.unet import UNet, CombinedLoss
-from utils.speckle_physics import encrypt_image
+from utils.dataset import NeuromorphicEncryptionDataset
 
 
 SIZE = 64
@@ -53,15 +53,16 @@ def gen_images(size=64):
     return images
 
 
-def gen_pair(image):
-    ns = np.random.randint(2, 6)
-    sp = np.random.randint(1, 4)
-    autocorr, _ = encrypt_image(image, key_seed=np.random.randint(0,2**31), 
-                                 num_shifts=ns, shift_pixels=sp)
-    return autocorr.astype(np.float32), image.astype(np.float32)
+def materialize(dataset):
+    """Keep V2's precomputed pairs while sampling each partition separately."""
+    inputs, targets = zip(*dataset)
+    return TensorDataset(torch.stack(inputs), torch.stack(targets))
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--seed', type=int, default=42, help='Source split and evaluation seed')
+    args = parser.parse_args()
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f"Device: {device}")
     os.makedirs('outputs', exist_ok=True)
@@ -86,32 +87,14 @@ def main():
     
     print(f"Total base images: {len(images)}")
     
-    # Pre-generate data with augmentation
-    print(f"Generating {len(images)*N_SCATTER} training pairs...")
-    t0 = time.time()
-    all_x, all_y = [], []
-    for img in images:
-        for _ in range(N_SCATTER):
-            aug = img.copy()
-            if np.random.rand() > 0.5: aug = np.fliplr(aug).copy()
-            k = np.random.randint(0, 4)
-            aug = np.rot90(aug, k).copy()
-            x, y = gen_pair(aug)
-            all_x.append(x)
-            all_y.append(y)
-    
-    X = torch.from_numpy(np.stack(all_x)[:,None,:,:])
-    Y = torch.from_numpy(np.stack(all_y)[:,None,:,:])
-    print(f"  Done in {time.time()-t0:.1f}s. Shape: {X.shape}")
-    
-    # Split
-    n = X.shape[0]
-    perm = torch.randperm(n)
-    sp = int(0.85*n)
-    train_dl = DataLoader(TensorDataset(X[perm[:sp]], Y[perm[:sp]]), batch_size=BS, shuffle=True)
-    val_dl = DataLoader(TensorDataset(X[perm[sp:]], Y[perm[sp:]]), batch_size=BS)
-    print(f"Train: {sp}, Val: {n-sp}")
-    
+    train, val, test = NeuromorphicEncryptionDataset(
+        images=images, image_size=SIZE, samples_per_image=N_SCATTER,
+        num_shifts_range=(2, 6), seed=args.seed,
+    ).split()
+    print(f"Train: {len(train)}, Val: {len(val)}, Test reserved: {len(test)}")
+    train_dl = DataLoader(materialize(train), batch_size=BS, shuffle=True)
+    val_dl = DataLoader(materialize(val), batch_size=BS)
+
     model = UNet(1, 1, features=[32, 64, 128, 256]).to(device)
     print(f"Params: {sum(p.numel() for p in model.parameters()):,}")
     

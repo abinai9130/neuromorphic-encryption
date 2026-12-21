@@ -11,6 +11,8 @@ is proposed to generate the simulated data for DNN training."
 distinct degraded processes with different scattering transport modes."
 """
 
+from copy import copy
+import hashlib
 import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -35,7 +37,8 @@ class NeuromorphicEncryptionDataset(Dataset):
 
     def __init__(self, image_dir: str = None, image_size: int = 256,
                  samples_per_image: int = 8, num_shifts_range=(2, 5),
-                 shift_pixels_range=(1, 4), augment: bool = True):
+                 shift_pixels_range=(1, 4), augment: bool = True,
+                 images=None, seed=42):
         """
         Args:
             image_dir: Path to folder with custom images (jpg/png).
@@ -45,6 +48,8 @@ class NeuromorphicEncryptionDataset(Dataset):
             num_shifts_range: Range for number of motion shifts.
             shift_pixels_range: Range for shift amount in pixels.
             augment: Whether to apply random augmentations.
+            images: Optional normalized source arrays instead of loading files.
+            seed: Controls synthetic noise patterns.
         """
         self.image_size = image_size
         self.samples_per_image = samples_per_image
@@ -52,6 +57,11 @@ class NeuromorphicEncryptionDataset(Dataset):
         self.shift_pixels_range = shift_pixels_range
         self.augment = augment
 
+        self.seed = seed
+        self.eval_seed = None
+        if images is not None:
+            self.images = list(images)
+            return
         self.images = []
 
         if image_dir and os.path.exists(image_dir):
@@ -129,19 +139,43 @@ class NeuromorphicEncryptionDataset(Dataset):
             images.append(arr)
 
         # Random noise patterns
+        rng = np.random.default_rng(self.seed)
         for _ in range(9):
-            arr = np.random.rand(size, size).astype(np.float32)
+            arr = rng.random((size, size)).astype(np.float32)
             arr = (arr > 0.7).astype(np.float32)  # Binary random pattern
             images.append(arr)
 
         return images
+
+    def split(self):
+        """Partition sources before sampling, keeping exact duplicates together."""
+        groups = {}
+        for image in self.images:
+            digest = hashlib.sha256(image.tobytes()).digest()
+            groups.setdefault(digest, []).append(image)
+        if len(groups) < 3:
+            raise ValueError("Need at least three distinct source images for train/val/test")
+
+        sources = list(groups.values())
+        order = np.random.default_rng(self.seed).permutation(len(sources))
+        held = max(1, round(len(sources) * 0.1))
+        partitions = np.split(order, [len(order) - 2 * held, len(order) - held])
+        datasets = []
+        for role, indices in enumerate(partitions):
+            subset = copy(self)
+            subset.images = [image for i in indices for image in sources[i]]
+            if role:
+                subset.augment = False
+                subset.eval_seed = (self.seed, role)
+            datasets.append(subset)
+        return tuple(datasets)
 
     def __len__(self):
         return len(self.images) * self.samples_per_image
 
     def __getitem__(self, idx):
         img_idx = idx // self.samples_per_image
-        scattering_idx = idx % self.samples_per_image
+
 
         image = self.images[img_idx].copy()
 
@@ -156,13 +190,17 @@ class NeuromorphicEncryptionDataset(Dataset):
                 image = np.fliplr(image).copy()
 
         # Random scattering parameters (different conditions per paper)
-        num_shifts = np.random.randint(*self.num_shifts_range)
-        shift_pixels = np.random.randint(*self.shift_pixels_range)
+        if self.eval_seed is None:
+            randint = np.random.randint
+        else:
+            randint = np.random.default_rng((*self.eval_seed, idx)).integers
+        num_shifts = int(randint(*self.num_shifts_range))
+        shift_pixels = int(randint(*self.shift_pixels_range))
 
         # Generate encrypted autocorrelation
         autocorr, ground_truth = generate_training_pair(
             image,
-            key_seed=None,  # Random key each time
+            key_seed=int(randint(0, 2**31)),
             num_shifts=num_shifts,
             shift_pixels=shift_pixels,
             target_size=self.image_size

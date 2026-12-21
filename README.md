@@ -95,3 +95,23 @@ The system can verify if a decrypted image matches the original:
 - **Correct key** → High Pearson correlation (> 0.5 = PASS)
 - **Wrong key** → Low correlation (< 0.5 = FAIL)
 - **Noise/cropping** → Degraded but still recognizable (robustness)
+
+## Dataset splitting and evaluation
+
+Both trainers split source images before augmentation. With the default 50
+synthetic sources and eight samples per source, training uses 40 sources
+(320 samples), validation uses five (40 samples), and five (40 samples)
+are reserved for testing. Neither trainer evaluates the test set. To retrieve
+it, call `dataset.split()` and use the third returned dataset.
+
+Splits require at least three distinct sources. Identical preprocessed images
+stay together. Each held-out split gets 10% of distinct sources rounded to
+the nearest integer, with a minimum of one. Related photos and near-duplicates
+still need manual grouping before use.
+
+Use `--seed 42` (the default) with the same ordered sources and preprocessing
+to reproduce the split and held-out samples. Only training uses random flips
+and rotations. Training itself remains stochastic. Earlier validation scores
+used a different split and should be recorded separately.
+
+Run `python -m unittest discover -s tests` to check these guarantees.

@@ -21,7 +21,7 @@ import time
 import numpy as np
 import torch
 import torch.nn as nn
-from torch.utils.data import DataLoader, random_split
+from torch.utils.data import DataLoader
 from torch.optim.lr_scheduler import CosineAnnealingLR
 import matplotlib
 matplotlib.use('Agg')
@@ -135,6 +135,7 @@ def main():
     parser.add_argument('--checkpoint_dir', type=str, default='checkpoints',
                         help='Directory to save model checkpoints')
     
+    parser.add_argument('--seed', type=int, default=42, help='Source split and evaluation seed')
     args = parser.parse_args()
     
     # Setup
@@ -152,20 +153,17 @@ def main():
         samples_per_image=args.samples_per_image,
         num_shifts_range=(2, 5),
         shift_pixels_range=(1, 4),
-        augment=True
+        seed=args.seed, augment=True
     )
     
-    # Train/val split (80/20)
-    train_size = int(0.8 * len(dataset))
-    val_size = len(dataset) - train_size
-    train_dataset, val_dataset = random_split(dataset, [train_size, val_size])
-    
+    train_dataset, val_dataset, test_dataset = dataset.split()
+
     train_loader = DataLoader(train_dataset, batch_size=args.batch_size, 
                               shuffle=True, num_workers=0)
     val_loader = DataLoader(val_dataset, batch_size=args.batch_size, 
                             shuffle=False, num_workers=0)
     
-    print(f"Train: {len(train_dataset)} samples, Val: {len(val_dataset)} samples")
+    print(f"Train: {len(train_dataset)} samples, Val: {len(val_dataset)} samples, Test reserved: {len(test_dataset)}")
     
     # Create model
     print("\n=== Creating U-Net Model ===")
