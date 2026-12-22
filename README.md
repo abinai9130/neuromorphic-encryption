@@ -161,3 +161,40 @@ The [audit report](docs/audit.md) covers recording integrity, comparisons
 between plots and numerical exports, source identification and limitations.
 The tables contain descriptive checks. Experimental reconstruction accuracy
 remains unverified.
+
+## Training verification
+
+### Comparing training runs
+
+Each trainer records the ordered SHA-256 digest of preprocessed source pixels,
+shape and dtype for each split in `run_config.json`. Compare the split records
+before comparing scores. Each completed epoch updates `history.json` with
+full-precision training and validation losses. Use separate working directories
+to preserve runs. For example, from the repository root with the environment
+activated, run this Bash example on CPU.
+
+```bash
+repo="$PWD"
+runs=$(mktemp -d)
+for name in a b; do
+    mkdir "$runs/$name"
+    (cd "$runs/$name" && OMP_NUM_THREADS=2 python "$repo/train.py" \
+        --epochs 30 --seed 42 --image_size 32 --samples_per_image 1)
+done
+cmp "$runs/a/outputs/run_config.json" "$runs/b/outputs/run_config.json"
+cmp "$runs/a/outputs/history.json" "$runs/b/outputs/history.json"
+```
+
+This checks the full epoch schedule with reduced input size and sampling.
+Omit the last two options for the default 128×128 resolution and eight samples
+per source. Matching losses alone do not guarantee matching weights.
+
+### Loading checkpoints
+
+Use trusted training outputs with `demo.py --model`. The demo loads on CPU
+with PyTorch's restricted weights-only loader and never retries with unrestricted
+pickle. It checks epoch, finite validation loss, image size (16–2048 pixels),
+and model tensor names, shapes, dtypes and finite values before applying weights.
+Older project checkpoints without `image_size` use the CLI fallback. Serialized
+model objects are unsupported. Restricted loading still permits resource
+exhaustion from malformed or oversized files. Verify provenance before loading.

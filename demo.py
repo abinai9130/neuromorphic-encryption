@@ -24,6 +24,7 @@ import matplotlib.pyplot as plt
 from models.unet import UNet
 from utils.speckle_physics import encrypt_image
 from utils.evaluation import pcc, score
+from utils.checkpoint import load_checkpoint
 
 
 def load_image(path: str, size: int = 128) -> np.ndarray:
@@ -244,13 +245,13 @@ def main():
     
     # Load model
     print(f"\nLoading model from: {args.model}")
-    checkpoint = torch.load(args.model, map_location=device, weights_only=True)
-    
-    image_size = checkpoint.get('image_size', args.image_size)
-    args.image_size = image_size  # Use the training size
-    model = UNet(in_channels=1, out_channels=1, features=[32, 64, 128, 256]).to(device)
-    model.load_state_dict(checkpoint['model_state_dict'])
-    model.eval()
+    model = UNet(in_channels=1, out_channels=1, features=[32, 64, 128, 256])
+    try:
+        checkpoint = load_checkpoint(args.model, model, args.image_size)
+    except ValueError as exc:
+        parser.error(str(exc))
+    image_size = checkpoint["image_size"]
+    model.to(device).eval()
     print(f"Model loaded (trained for {checkpoint['epoch']+1} epochs, "
           f"val_loss: {checkpoint['val_loss']:.6f})")
     

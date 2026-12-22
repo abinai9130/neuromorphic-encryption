@@ -28,7 +28,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
 from models.unet import UNet, NPCCLoss, CombinedLoss
-from utils.reproducibility import record_run, seed_training
+from utils.reproducibility import record_run, seed_training, split_manifest, write_history
 from utils.dataset import NeuromorphicEncryptionDataset
 
 
@@ -178,6 +178,7 @@ def main():
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=1e-5)
     scheduler = CosineAnnealingLR(optimizer, T_max=args.epochs, eta_min=1e-6)
     config = record_run(args.save_dir, 'train.py', device, optimizer, scheduler,
+                        splits=split_manifest(train_dataset, val_dataset, test_dataset),
                         **vars(args))
     
     # Training loop
@@ -196,6 +197,7 @@ def main():
         # Validate
         val_loss = validate(model, val_loader, criterion, device)
         val_losses.append(val_loss)
+        write_history(args.save_dir, train_losses, val_losses)
         
         # Step scheduler
         scheduler.step()

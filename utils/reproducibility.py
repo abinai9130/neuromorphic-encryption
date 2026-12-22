@@ -1,4 +1,5 @@
 """Shared training randomness and run metadata."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -45,3 +46,35 @@ def record_run(directory, trainer, device, optimizer, scheduler, **settings):
     path = Path(directory) / "run_config.json"
     path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return config
+
+
+def split_manifest(train, validation, test):
+    """Fingerprint ordered preprocessed sources, including synthetic images."""
+    result = {}
+    for name, dataset in zip(("train", "validation", "test"), (train, validation, test)):
+        digest = hashlib.sha256()
+        for image in dataset.images:
+            digest.update(f"{image.dtype}:{image.shape}:".encode())
+            digest.update(image.tobytes())
+        result[name] = {
+            "sha256": digest.hexdigest(),
+            "sources": len(dataset.images),
+            "samples": len(dataset),
+            "augment": dataset.augment,
+            "num_shifts_range": list(dataset.num_shifts_range),
+            "shift_pixels_range": list(dataset.shift_pixels_range),
+        }
+    return result
+
+
+def write_history(directory, train_losses, val_losses):
+    """Replace the previous history only after serializing all completed epochs."""
+    history = [
+        {"epoch": epoch, "train_loss": train, "val_loss": val}
+        for epoch, (train, val) in enumerate(zip(train_losses, val_losses, strict=True), 1)
+    ]
+    data = json.dumps(history, indent=2, allow_nan=False)
+    path = Path(directory) / "history.json"
+    temporary = path.with_suffix(".json.tmp")
+    temporary.write_text(data + "\n", encoding="utf-8")
+    temporary.replace(path)

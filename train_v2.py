@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 import argparse
 
 from models.unet import UNet, CombinedLoss
-from utils.reproducibility import record_run, seed_training
+from utils.reproducibility import record_run, seed_training, split_manifest, write_history
 from utils.dataset import NeuromorphicEncryptionDataset
 
 
@@ -107,6 +107,7 @@ def main():
         'outputs', 'train_v2.py', device, optimizer, sched,
         seed=args.seed, epochs=EPOCHS, batch_size=BS, image_size=SIZE,
         samples_per_image=N_SCATTER, image_dir=custom_dir,
+        splits=split_manifest(train, val, test),
     )
     
     best_val = float('inf')
@@ -135,6 +136,7 @@ def main():
                 vl += criterion(model(xb), yb).item()
         vl /= len(val_dl)
         vlosses.append(vl)
+        write_history("outputs", tlosses, vlosses)
         sched.step()
         
         if (ep+1) % 5 == 0 or ep == 0:
