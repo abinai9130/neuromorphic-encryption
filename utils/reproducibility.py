@@ -24,7 +24,7 @@ def seed_training(seed):
     return torch.Generator().manual_seed(seed)
 
 
-def record_run(directory, trainer, device, optimizer, scheduler, **settings):
+def run_config(trainer, device, optimizer, scheduler, **settings):
     group = optimizer.param_groups[0]
     config = {
         **settings,
@@ -43,8 +43,6 @@ def record_run(directory, trainer, device, optimizer, scheduler, **settings):
         "scheduler": type(scheduler).__name__,
         "eta_min": scheduler.eta_min,
     }
-    path = Path(directory) / "run_config.json"
-    path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return config
 
 

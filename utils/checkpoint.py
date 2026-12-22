@@ -6,8 +6,7 @@ from pathlib import Path
 import torch
 
 
-def load_checkpoint(path, model, fallback_size=128):
-    """Validate on CPU before modifying the model. Return inference metadata only."""
+def read_checkpoint(path):
     path = Path(path)
     if not path.is_file():
         raise ValueError(f"Checkpoint file not found: {path}")
@@ -19,6 +18,10 @@ def load_checkpoint(path, model, fallback_size=128):
 
     if not isinstance(checkpoint, dict):
         raise ValueError("Expected a training checkpoint dictionary")
+    return checkpoint
+
+
+def validate_model(checkpoint, model, fallback_size=128):
     epoch = checkpoint.get("epoch")
     loss = checkpoint.get("val_loss")
     size = checkpoint.get("image_size", fallback_size)
@@ -41,5 +44,11 @@ def load_checkpoint(path, model, fallback_size=128):
             raise ValueError(f"Incompatible tensor for {name}")
         if value.is_floating_point() and not torch.isfinite(value).all():
             raise ValueError(f"Non-finite values in {name}")
-    model.load_state_dict(state, strict=True)
     return {"epoch": epoch, "val_loss": loss, "image_size": size}
+
+
+def load_checkpoint(path, model, fallback_size=128):
+    checkpoint = read_checkpoint(path)
+    metadata = validate_model(checkpoint, model, fallback_size)
+    model.load_state_dict(checkpoint["model_state_dict"], strict=True)
+    return metadata

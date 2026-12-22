@@ -28,14 +28,15 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
 from models.unet import UNet, NPCCLoss, CombinedLoss
-from utils.reproducibility import record_run, seed_training, split_manifest, write_history
+from utils.reproducibility import run_config, seed_training, split_manifest
+from utils.training import TrainingRun, add_controls
 from utils.dataset import NeuromorphicEncryptionDataset
 
 
 def train_one_epoch(model, dataloader, criterion, optimizer, device, epoch):
     model.train()
     running_loss = 0.0
-    num_batches = 0
+    samples = 0
     
     for batch_idx, (autocorr, gt) in enumerate(dataloader):
         autocorr = autocorr.to(device)
@@ -51,20 +52,20 @@ def train_one_epoch(model, dataloader, criterion, optimizer, device, epoch):
         
         optimizer.step()
         
-        running_loss += loss.item()
-        num_batches += 1
+        running_loss += loss.item() * len(gt)
+        samples += len(gt)
         
         if (batch_idx + 1) % 10 == 0:
             print(f"  Epoch {epoch+1}, Batch {batch_idx+1}/{len(dataloader)}, "
                   f"Loss: {loss.item():.6f}")
     
-    return running_loss / max(num_batches, 1)
+    return running_loss / max(samples, 1)
 
 
 def validate(model, dataloader, criterion, device):
     model.eval()
     running_loss = 0.0
-    num_batches = 0
+    samples = 0
     
     with torch.no_grad():
         for autocorr, gt in dataloader:
@@ -72,10 +73,10 @@ def validate(model, dataloader, criterion, device):
             gt = gt.to(device)
             pred = model(autocorr)
             loss = criterion(pred, gt)
-            running_loss += loss.item()
-            num_batches += 1
+            running_loss += loss.item() * len(gt)
+            samples += len(gt)
     
-    return running_loss / max(num_batches, 1)
+    return running_loss / max(samples, 1)
 
 
 def save_sample_results(model, dataloader, device, save_dir, epoch):
@@ -137,7 +138,7 @@ def main():
                         help='Directory to save model checkpoints')
     
     parser.add_argument('--seed', type=int, default=42, help='Training, split and evaluation seed')
-    args = parser.parse_args()
+    args = add_controls(parser)
     generator = seed_training(args.seed)
     
     # Setup
@@ -177,27 +178,23 @@ def main():
     criterion = CombinedLoss(npcc_weight=1.0, mse_weight=0.5)
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=1e-5)
     scheduler = CosineAnnealingLR(optimizer, T_max=args.epochs, eta_min=1e-6)
-    config = record_run(args.save_dir, 'train.py', device, optimizer, scheduler,
+    config = run_config('train.py', device, optimizer, scheduler,
                         splits=split_manifest(train_dataset, val_dataset, test_dataset),
-                        **vars(args))
+                        **{k: v for k, v in vars(args).items()
+                           if k not in ('resume', 'evaluate_test')})
     
     # Training loop
     print(f"\n=== Training for {args.epochs} epochs ===")
-    train_losses = []
-    val_losses = []
-    best_val_loss = float('inf')
-    
-    for epoch in range(args.epochs):
+    run = TrainingRun(args, config, model, optimizer, scheduler, generator)
+    train_losses, val_losses = run.train, run.val
+    for epoch in run.epochs():
         start_time = time.time()
         
         # Train
         train_loss = train_one_epoch(model, train_loader, criterion, optimizer, device, epoch)
-        train_losses.append(train_loss)
         
         # Validate
         val_loss = validate(model, val_loader, criterion, device)
-        val_losses.append(val_loss)
-        write_history(args.save_dir, train_losses, val_losses)
         
         # Step scheduler
         scheduler.step()
@@ -209,33 +206,15 @@ def main():
               f"LR: {scheduler.get_last_lr()[0]:.6f} | "
               f"Time: {elapsed:.1f}s")
         
-        # Save best model
-        if val_loss < best_val_loss:
-            best_val_loss = val_loss
-            torch.save({
-                'config': config,
-                'epoch': epoch,
-                'model_state_dict': model.state_dict(),
-                'optimizer_state_dict': optimizer.state_dict(),
-                'val_loss': val_loss,
-                'image_size': args.image_size,
-            }, os.path.join(args.checkpoint_dir, 'best_model.pth'))
-            print(f"  -> Saved best model (val_loss: {val_loss:.6f})")
-        
         # Save sample results every 5 epochs
         if (epoch + 1) % 5 == 0 or epoch == 0:
             save_sample_results(model, val_loader, device, args.save_dir, epoch)
     
-    # Save final model
-    torch.save({
-        'config': config,
-        'epoch': args.epochs - 1,
-        'model_state_dict': model.state_dict(),
-        'optimizer_state_dict': optimizer.state_dict(),
-        'val_loss': val_losses[-1],
-        'image_size': args.image_size,
-    }, os.path.join(args.checkpoint_dir, 'final_model.pth'))
-    
+        run.complete(train_loss, val_loss)
+
+    run.finish(test_dataset, device, args.evaluate_test)
+    best_val_loss = min(val_losses)
+
     # Plot training curves
     fig, ax = plt.subplots(1, 1, figsize=(10, 5))
     ax.plot(range(1, len(train_losses)+1), train_losses, 'b-', label='Train Loss')

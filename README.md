@@ -47,6 +47,41 @@ python train.py --image_dir data/custom_images --epochs 30
 python train.py --epochs 30
 ```
 
+#### Early stopping, recovery and held-out evaluation
+
+Both trainers accept the same controls. Run the first command in a fresh
+working directory for the experiment, or back up existing outputs first.
+
+```bash
+python train.py --epochs 30 --patience 5 --min-delta 0.001 --evaluate-test
+
+# After an interruption, repeat the settings and add --resume
+python train.py --epochs 30 --patience 5 --min-delta 0.001 --evaluate-test --resume checkpoints/last.pth
+```
+
+- **Early stopping** uses validation loss. A decrease greater than
+  `--min-delta` from the last significant improvement resets patience.
+  Five consecutive stale epochs stop the example above. The default
+  `--patience 0` disables stopping. The lowest validation loss always wins,
+  even if the decrease was too small to reset patience. Both trainers
+  weight batch losses by sample count.
+- **Recovery** atomically replaces `checkpoints/last.pth` after each completed
+  epoch. It includes current and best weights, optimizer, scheduler, random
+  generators, shuffle state and history. Patience is reconstructed from
+  validation history. Use trusted files and the same trainer, settings,
+  ordered data, environment and original total epoch budget. An interrupted
+  epoch runs again. Completed or early-stopped runs skip further training.
+  Older inference checkpoints cannot resume. `best_model.pth` contains the
+  validation winner and `final_model.pth` contains the last trained model.
+- **Independent evaluation** runs only with `--evaluate-test`. It loads the
+  validation winner after training and scores the held-out sources without
+  augmentation. To evaluate an already finished run, add both
+  `--resume checkpoints/last.pth` and `--evaluate-test` to its original command.
+  The results directory contains `test/scores.csv` with per-sample PCC, SSIM
+  and PSNR, plus `test/summary.json` with finite counts, means, sample standard
+  deviations, split fingerprint and the one-based winning epoch. Repeated
+  samples of one source are correlated. Reserve this report for final assessment.
+
 ### 2. Run the Demo
 ```bash
 # With a custom image

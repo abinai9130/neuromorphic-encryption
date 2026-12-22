@@ -13,7 +13,8 @@ import matplotlib.pyplot as plt
 import argparse
 
 from models.unet import UNet, CombinedLoss
-from utils.reproducibility import record_run, seed_training, split_manifest, write_history
+from utils.reproducibility import run_config, seed_training, split_manifest
+from utils.training import TrainingRun, add_controls
 from utils.dataset import NeuromorphicEncryptionDataset
 
 
@@ -63,7 +64,10 @@ def materialize(dataset):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--seed', type=int, default=42, help='Training, split and evaluation seed')
-    args = parser.parse_args()
+    parser.add_argument('--epochs', type=int, default=EPOCHS)
+    parser.add_argument('--samples_per_image', type=int, default=N_SCATTER)
+    parser.set_defaults(save_dir='outputs', checkpoint_dir='checkpoints')
+    args = add_controls(parser)
     generator = seed_training(args.seed)
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f"Device: {device}")
@@ -90,7 +94,7 @@ def main():
     print(f"Total base images: {len(images)}")
     
     train, val, test = NeuromorphicEncryptionDataset(
-        images=images, image_size=SIZE, samples_per_image=N_SCATTER,
+        images=images, image_size=SIZE, samples_per_image=args.samples_per_image,
         num_shifts_range=(2, 6), seed=args.seed,
     ).split()
     print(f"Train: {len(train)}, Val: {len(val)}, Test reserved: {len(test)}")
@@ -102,19 +106,15 @@ def main():
     
     criterion = CombinedLoss(1.0, 0.5)
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3, weight_decay=1e-5)
-    sched = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, EPOCHS, eta_min=1e-6)
-    config = record_run(
-        'outputs', 'train_v2.py', device, optimizer, sched,
-        seed=args.seed, epochs=EPOCHS, batch_size=BS, image_size=SIZE,
-        samples_per_image=N_SCATTER, image_dir=custom_dir,
-        splits=split_manifest(train, val, test),
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, args.epochs, eta_min=1e-6)
+    config = run_config(
+        'train_v2.py', device, optimizer, sched, batch_size=BS, image_size=SIZE,
+        image_dir=custom_dir, splits=split_manifest(train, val, test),
+        **{k: v for k, v in vars(args).items() if k not in ('resume', 'evaluate_test')},
     )
-    
-    best_val = float('inf')
-    tlosses, vlosses = [], []
-    
-    print(f"\nTraining {EPOCHS} epochs...")
-    for ep in range(EPOCHS):
+    run = TrainingRun(args, config, model, optimizer, sched, generator)
+    tlosses, vlosses = run.train, run.val
+    for ep in run.epochs():
         model.train()
         tl = 0
         for xb, yb in train_dl:
@@ -124,36 +124,27 @@ def main():
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimizer.step()
-            tl += loss.item()
-        tl /= len(train_dl)
-        tlosses.append(tl)
+            tl += loss.item() * len(xb)
+        tl /= len(train_dl.dataset)
         
         model.eval()
         vl = 0
         with torch.no_grad():
             for xb, yb in val_dl:
                 xb, yb = xb.to(device), yb.to(device)
-                vl += criterion(model(xb), yb).item()
-        vl /= len(val_dl)
-        vlosses.append(vl)
-        write_history("outputs", tlosses, vlosses)
+                vl += criterion(model(xb), yb).item() * len(xb)
+        vl /= len(val_dl.dataset)
+
         sched.step()
         
         if (ep+1) % 5 == 0 or ep == 0:
-            print(f"Ep {ep+1:2d}/{EPOCHS} | Train: {tl:.5f} | Val: {vl:.5f}")
+            print(f"Ep {ep+1:2d}/{args.epochs} | Train: {tl:.5f} | Val: {vl:.5f}")
         
-        if vl < best_val:
-            best_val = vl
-            torch.save({'config': config, 'epoch':ep, 'model_state_dict':model.state_dict(),
-                        'optimizer_state_dict':optimizer.state_dict(),
-                        'val_loss':vl, 'image_size':SIZE},
-                       'checkpoints/best_model.pth')
-    
-    torch.save({'config': config, 'epoch':EPOCHS-1, 'model_state_dict':model.state_dict(),
-                'optimizer_state_dict':optimizer.state_dict(),
-                'val_loss':vlosses[-1], 'image_size':SIZE},
-               'checkpoints/final_model.pth')
-    
+        run.complete(tl, vl)
+
+    run.finish(test, device, args.evaluate_test)
+    best_val = min(vlosses)
+
     # Visualize
     model.eval()
     with torch.no_grad():
