@@ -70,8 +70,8 @@ class NeuromorphicEncryptionDataset(Dataset):
             for fname in sorted(os.listdir(image_dir)):
                 if os.path.splitext(fname)[1].lower() in valid_ext:
                     path = os.path.join(image_dir, fname)
-                    img = Image.open(path).convert('L')  # Grayscale
-                    img = img.resize((image_size, image_size), Image.BILINEAR)
+                    with Image.open(path) as opened:
+                        img = opened.convert('L').resize((image_size, image_size), Image.BILINEAR)
                     arr = np.array(img).astype(np.float32) / 255.0
                     self.images.append(arr)
 
@@ -97,7 +97,7 @@ class NeuromorphicEncryptionDataset(Dataset):
             # Use default font, scale text to fill image
             try:
                 font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", size=int(size * 0.7))
-            except:
+            except OSError:
                 font = ImageFont.load_default()
 
             bbox = draw.textbbox((0, 0), letter, font=font)

@@ -29,8 +29,8 @@ from utils.checkpoint import load_checkpoint
 
 def load_image(path: str, size: int = 128) -> np.ndarray:
     """Load and preprocess an image."""
-    img = Image.open(path).convert('L')
-    img = img.resize((size, size), Image.BILINEAR)
+    with Image.open(path) as opened:
+        img = opened.convert('L').resize((size, size), Image.BILINEAR)
     return np.array(img).astype(np.float64) / 255.0
 
 
@@ -42,7 +42,7 @@ def create_test_image(size: int = 128, content: str = 'N') -> np.ndarray:
     try:
         font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 
                                   size=int(size * 0.7))
-    except:
+    except OSError:
         font = ImageFont.load_default()
     
     bbox = draw.textbbox((0, 0), content, font=font)
