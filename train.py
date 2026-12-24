@@ -181,7 +181,7 @@ def main():
     config = run_config('train.py', device, optimizer, scheduler,
                         splits=split_manifest(train_dataset, val_dataset, test_dataset),
                         **{k: v for k, v in vars(args).items()
-                           if k not in ('resume', 'evaluate_test')})
+                           if k not in ('resume', 'evaluate_test', 'tensorboard')})
     
     # Training loop
     print(f"\n=== Training for {args.epochs} epochs ===")

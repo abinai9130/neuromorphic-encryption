@@ -110,7 +110,7 @@ def main():
     config = run_config(
         'train_v2.py', device, optimizer, sched, batch_size=BS, image_size=SIZE,
         image_dir=custom_dir, splits=split_manifest(train, val, test),
-        **{k: v for k, v in vars(args).items() if k not in ('resume', 'evaluate_test')},
+        **{k: v for k, v in vars(args).items() if k not in ('resume', 'evaluate_test', 'tensorboard')},
     )
     run = TrainingRun(args, config, model, optimizer, sched, generator)
     tlosses, vlosses = run.train, run.val

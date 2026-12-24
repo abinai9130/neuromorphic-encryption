@@ -1,0 +1,68 @@
+{
+  "batch_size": 4,
+  "checkpoint_dir": "checkpoints",
+  "cuda": null,
+  "deterministic": true,
+  "device": "cpu",
+  "epochs": 30,
+  "eta_min": 1e-06,
+  "image_dir": null,
+  "image_size": 32,
+  "lr": 0.001,
+  "numpy": "2.3.5",
+  "optimizer": "Adam",
+  "pillow": "13.0.0",
+  "python": "3.12.14",
+  "samples_per_image": 1,
+  "save_dir": "outputs",
+  "scheduler": "CosineAnnealingLR",
+  "seed": 42,
+  "splits": {
+    "test": {
+      "augment": false,
+      "num_shifts_range": [
+        2,
+        5
+      ],
+      "samples": 5,
+      "sha256": "617d4fef8c5caae085622b71e1238218b3fbfb940df677327b55415621e688f2",
+      "shift_pixels_range": [
+        1,
+        4
+      ],
+      "sources": 5
+    },
+    "train": {
+      "augment": true,
+      "num_shifts_range": [
+        2,
+        5
+      ],
+      "samples": 40,
+      "sha256": "bf7ca0f71876920622cdbc9d066a5a2c96866f0f686fb09e0be8a083bb8068ab",
+      "shift_pixels_range": [
+        1,
+        4
+      ],
+      "sources": 40
+    },
+    "validation": {
+      "augment": false,
+      "num_shifts_range": [
+        2,
+        5
+      ],
+      "samples": 5,
+      "sha256": "e09d7b18c545675e8f48bc52053408f9ec7ac10915df4d39f279b8b712a706a1",
+      "shift_pixels_range": [
+        1,
+        4
+      ],
+      "sources": 5
+    }
+  },
+  "threads": 2,
+  "torch": "2.8.0+cpu",
+  "trainer": "train.py",
+  "weight_decay": 1e-05
+}

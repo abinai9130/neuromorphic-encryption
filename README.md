@@ -38,6 +38,45 @@ The script installs CPU PyTorch and verifies that Python loads the bundled `mode
 For the managed cloud checkout at `/workspace/neuromorphic-encryption`, use `source /workspace/neuromorphic-venv/bin/activate` instead. The script preserves the existing cloud environment path.
 
 
+### Interactive dashboard and live training graphs
+
+With the project environment activated, install the optional monitoring packages
+and start the read-only Streamlit dashboard from the repository root.
+
+```bash
+python -m pip install -r requirements-monitoring.txt
+python -m streamlit run dashboard.py --server.address 127.0.0.1
+```
+
+Open http://localhost:8501. The bundled **Example · CPU** is a recorded
+30-epoch synthetic run at 32×32 with one sample per source. It illustrates
+the interface and has no held-out report. Select **Current run** and turn on
+five-second refresh to monitor new epochs. Zoom the loss curves, select a
+snapshot, inspect settings or download the CSV history. Held-out metrics and
+scores appear when a matching test report exists.
+
+For live graphs, use two more terminals with the same environment activated.
+
+```bash
+# Terminal 2
+python train.py --epochs 5 --image_size 32 --samples_per_image 1 --tensorboard
+
+# Terminal 3
+tensorboard --logdir outputs/tensorboard --host 127.0.0.1
+```
+
+Open http://localhost:6006. Both trainers accept `--tensorboard` and flush
+training loss, validation loss and the learning rate used at each completed
+epoch. Each invocation gets a separate event directory. A resumed session
+replays historical losses and logs learning rates from the first resumed
+epoch onward. The flag can change on resume.
+
+Use a fresh output directory per experiment to avoid stale files. For a
+custom `--save_dir`, set `EXPERIMENT_ROOT` to that directory before starting
+Streamlit and adjust TensorBoard's log directory accordingly. Streamlit also
+lists immediate subdirectories containing `run_config.json`. Keep these
+services local because reports and settings may include private data paths.
+
 ### 1. Train the Model
 ```bash
 # With custom images
