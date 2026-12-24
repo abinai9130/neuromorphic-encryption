@@ -119,8 +119,8 @@ class NPCCLoss(nn.Module):
 
     def forward(self, pred: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
         # Flatten spatial dimensions
-        pred_flat = pred.view(pred.size(0), -1)
-        target_flat = target.view(target.size(0), -1)
+        pred_flat = pred.reshape(pred.size(0), -1)
+        target_flat = target.reshape(target.size(0), -1)
 
         # Mean-center
         pred_mean = pred_flat.mean(dim=1, keepdim=True)

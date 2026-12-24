@@ -19,7 +19,7 @@ def generate_speckle_pattern(image: np.ndarray, random_phase_seed: int = None) -
     Simulate coherent scattering to produce a speckle pattern from a plaintext image.
 
     I(u) = |F[f_n(v)]|^2   (Eq. 1)
-    where f_n(v) = |f_0(v) * exp(j * phi_n(v))|
+    where f_n(v) = f_0(v) * exp(j * phi_n(v))
 
     Args:
         image: 2D numpy array (grayscale, float [0,1]), the plaintext.
@@ -71,6 +71,10 @@ def simulate_events(speckle_frames: list, threshold: float = 0.2) -> np.ndarray:
     Returns:
         accumulated_events: 2D array of accumulated event intensities.
     """
+    if len(speckle_frames) < 2:
+        raise ValueError("simulate_events requires at least two speckle frames")
+    if threshold <= 0:
+        raise ValueError("event threshold must be positive")
     h, w = speckle_frames[0].shape
     accumulated = np.zeros((h, w), dtype=np.float64)
 
@@ -101,7 +105,7 @@ def compute_autocorrelation(accumulated_events: np.ndarray) -> np.ndarray:
     """
     Compute the autocorrelation of accumulated event data.
 
-    Γ_events = F(I_events)   (Eq. 7, interpreted as power spectral density)
+    Γ_events = IFFT(|FFT(I_events)|^2)   (Wiener-Khinchin theorem)
 
     The autocorrelation is computed via the Wiener-Khinchin theorem:
         autocorrelation = IFFT(|FFT(I_events)|^2)
@@ -178,6 +182,7 @@ def encrypt_image(image: np.ndarray, key_seed: int = 42,
 
 def generate_training_pair(image: np.ndarray, key_seed: int = None,
                            num_shifts: int = 3, shift_pixels: int = 2,
+                           event_threshold: float = 0.2,
                            target_size: int = 256) -> tuple:
     """
     Generate a single (autocorrelation, ground_truth) training pair.
@@ -190,6 +195,7 @@ def generate_training_pair(image: np.ndarray, key_seed: int = None,
         key_seed: If None, random seed is used (different scattering each time).
         num_shifts: Number of motion shifts.
         shift_pixels: Pixels per shift.
+        event_threshold: Event camera contrast threshold.
         target_size: Output image size.
 
     Returns:
@@ -200,19 +206,21 @@ def generate_training_pair(image: np.ndarray, key_seed: int = None,
 
     # Resize image to target size
     if image.shape[0] != target_size or image.shape[1] != target_size:
-        img_pil = Image.fromarray((image * 255).astype(np.uint8))
+        clipped = np.clip(image, 0.0, 1.0)
+        img_pil = Image.fromarray((clipped * 255).astype(np.uint8))
         img_pil = img_pil.resize((target_size, target_size), Image.BILINEAR)
         image = np.array(img_pil).astype(np.float64) / 255.0
 
     if key_seed is None:
-        key_seed = np.random.randint(0, 2**31)
+        key_seed = int(np.random.default_rng().integers(0, 2**31))
 
     # Encrypt
     autocorr, _ = encrypt_image(
         image,
         key_seed=key_seed,
         num_shifts=num_shifts,
-        shift_pixels=shift_pixels
+        shift_pixels=shift_pixels,
+        event_threshold=event_threshold,
     )
 
     return autocorr.astype(np.float32), image.astype(np.float32)

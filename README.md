@@ -140,12 +140,22 @@ python train.py --image_dir data/custom_images --epochs 50
 ```
 neuromorphic_encryption/
 ├── models/
-│   └── unet.py              # U-Net architecture + NPCC loss
+│   └── unet.py               # U-Net architecture, NPCC & Combined loss
 ├── utils/
+│   ├── checkpoint.py         # Restricted weights-only checkpoint loading
+│   ├── dataset.py            # Dataset, splitting & synthetic data generation
+│   ├── evaluation.py         # PCC, SSIM & PSNR evaluation + reporting
+│   ├── reproducibility.py    # Deterministic seeding, manifests & history
 │   ├── speckle_physics.py    # Forward physics model (encryption engine)
-│   └── dataset.py            # Dataset & synthetic data generation
-├── train.py                  # Training pipeline
-├── demo.py                   # End-to-end encryption/decryption demo
+│   └── training.py           # Early stopping, atomic resume & test evaluation
+├── tests/                    # Unit tests (no private data required)
+├── docs/                     # Audit report and verification CSV tables
+├── train.py                  # Primary training pipeline
+├── train_v2.py               # Alternate 64x64 precomputed-pair trainer
+├── demo.py                   # End-to-end simulation & visualization demo
+├── evaluate_pairs.py         # Full-reference paired image evaluation CLI
+├── setup-cloud.sh            # Reproducible CPU Python 3.12 setup
+├── audit_exports.py          # Experimental data audit scripts (see docs/audit.md)
 ├── data/
 │   └── custom_images/        # Place your images here
 ├── checkpoints/              # Saved model weights

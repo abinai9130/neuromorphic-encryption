@@ -15,19 +15,16 @@ Usage:
 """
 
 import os
-import sys
 import argparse
 import time
-import numpy as np
 import torch
-import torch.nn as nn
 from torch.utils.data import DataLoader
 from torch.optim.lr_scheduler import CosineAnnealingLR
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-from models.unet import UNet, NPCCLoss, CombinedLoss
+from models.unet import UNet, CombinedLoss
 from utils.reproducibility import run_config, seed_training, split_manifest
 from utils.training import TrainingRun, add_controls
 from utils.dataset import NeuromorphicEncryptionDataset

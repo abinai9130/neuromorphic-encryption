@@ -4,7 +4,6 @@ Training V2 - More data, better generalization.
 import os
 import numpy as np
 import torch
-import torch.nn as nn
 from torch.utils.data import DataLoader, TensorDataset
 from PIL import Image, ImageDraw, ImageFont
 import matplotlib
@@ -32,7 +31,7 @@ def gen_images(size=64):
         draw = ImageDraw.Draw(img)
         try:
             font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", int(size*0.65))
-        except:
+        except OSError:
             font = ImageFont.load_default()
         bbox = draw.textbbox((0,0), ch, font=font)
         tw, th = bbox[2]-bbox[0], bbox[3]-bbox[1]
@@ -71,8 +70,8 @@ def main():
     generator = seed_training(args.seed)
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f"Device: {device}")
-    os.makedirs('outputs', exist_ok=True)
-    os.makedirs('checkpoints', exist_ok=True)
+    os.makedirs(args.save_dir, exist_ok=True)
+    os.makedirs(args.checkpoint_dir, exist_ok=True)
     
     # Check for custom images
     custom_dir = 'data/custom_images'
@@ -81,7 +80,8 @@ def main():
         images = []
         for f in sorted(os.listdir(custom_dir)):
             if f.lower().endswith(('.jpg','.png','.jpeg','.bmp')):
-                img = Image.open(os.path.join(custom_dir, f)).convert('L').resize((SIZE,SIZE))
+                with Image.open(os.path.join(custom_dir, f)) as opened:
+                    img = opened.convert('L').resize((SIZE, SIZE))
                 images.append(np.array(img, dtype=np.float32)/255.0)
         print(f"  Loaded {len(images)} custom images")
         if len(images) < 10:
@@ -165,7 +165,7 @@ def main():
             axes[i,2].axis('off')
         plt.suptitle('Neuromorphic Encryption: Training Results', fontsize=14, y=1.01)
         plt.tight_layout()
-        plt.savefig('outputs/training_results.png', dpi=150, bbox_inches='tight')
+        plt.savefig(os.path.join(args.save_dir, 'training_results.png'), dpi=150, bbox_inches='tight')
         plt.close()
     
     fig, ax = plt.subplots(figsize=(10,5))
@@ -174,11 +174,11 @@ def main():
     ax.set_xlabel('Epoch'); ax.set_ylabel('Loss (NPCC + MSE)')
     ax.set_title('Training Progress'); ax.legend(); ax.grid(True, alpha=0.3)
     plt.tight_layout()
-    plt.savefig('outputs/training_curves.png', dpi=150)
+    plt.savefig(os.path.join(args.save_dir, 'training_curves.png'), dpi=150)
     plt.close()
     
     print(f"\nComplete! Best val: {best_val:.5f}")
-    print(f"Model: checkpoints/best_model.pth")
+    print(f"Model: {os.path.join(args.checkpoint_dir, 'best_model.pth')}")
 
 
 if __name__ == '__main__':

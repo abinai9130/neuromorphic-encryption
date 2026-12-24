@@ -48,7 +48,8 @@ def restore_rng(state, generator):
     np.random.set_state(state["numpy"])
     torch.set_rng_state(state["cpu"])
     generator.set_state(state["shuffle"])
-    torch.cuda.set_rng_state_all(state["cuda"])
+    if torch.cuda.is_available() and state["cuda"]:
+        torch.cuda.set_rng_state_all(state["cuda"])
 
 
 class TrainingRun:
