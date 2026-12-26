@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 
 import altair as alt
 import pandas as pd
@@ -74,15 +75,31 @@ def show_run(path):
             else:
                 st.caption(f"{report['pairs']} image pairs · Best checkpoint at epoch {report['best_epoch']}")
                 for col, key in zip(st.columns(3), ["pcc", "ssim", "psnr_db"]):
-                    value = report[key]["mean"]
-                    col.metric(key.upper().replace("_", " "), "—" if value is None else f"{value:.4f}")
+                    entry = report[key]
+                    value = entry["mean"]
+                    sd = entry.get("sample_sd")
+                    finite = entry.get("finite_count")
+                    if value is None:
+                        display = "—"
+                    elif sd is None:
+                        display = f"{value:.4f}"
+                    else:
+                        display = f"{value:.4f} ± {sd:.4f}"
+                    with col:
+                        st.metric(key.upper().replace("_", " "), display, border=True)
+                        if finite is not None:
+                            st.caption(f"n = {finite} finite")
                 scores = path / "test/scores.csv"
                 if scores.exists():
                     st.download_button("Download test scores", scores.read_bytes(), "scores.csv")
         else:
             st.info("No test report for this run. Use --evaluate-test for a final assessment.")
     with snapshots:
-        images = sorted(path.glob("results_epoch_*.png"), key=lambda p: len(p.name))
+        def _epoch_key(p: Path) -> tuple[int, str]:
+            match = re.search(r"results_epoch_(\d+)\.png$", p.name)
+            return (int(match.group(1)), p.name) if match else (0, p.name)
+
+        images = sorted(path.glob("results_epoch_*.png"), key=_epoch_key)
         images += [path / name for name in ("training_results.png", "full_pipeline_demo.png")
                    if (path / name).exists()]
         if images:

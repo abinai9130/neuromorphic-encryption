@@ -1,0 +1,34 @@
+{
+  "best_epoch": 30,
+  "split": {
+    "sha256": "617d4fef8c5caae085622b71e1238218b3fbfb940df677327b55415621e688f2",
+    "sources": 5,
+    "samples": 5,
+    "augment": false,
+    "num_shifts_range": [
+      2,
+      5
+    ],
+    "shift_pixels_range": [
+      1,
+      4
+    ]
+  },
+  "seed": 42,
+  "pairs": 5,
+  "pcc": {
+    "finite_count": 5,
+    "mean": 0.7481092612732887,
+    "sample_sd": 0.08739004546872552
+  },
+  "ssim": {
+    "finite_count": 5,
+    "mean": 0.19870715233687472,
+    "sample_sd": 0.08474897820092218
+  },
+  "psnr_db": {
+    "finite_count": 5,
+    "mean": 10.851606828011935,
+    "sample_sd": 1.0035388567665755
+  }
+}
