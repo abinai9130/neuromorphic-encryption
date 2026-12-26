@@ -105,6 +105,46 @@ class CryptoAndKeyedTests(unittest.TestCase):
         self.assertEqual(aead["auth_checks"]["tamper_rejection_rate"], 1.0)
         self.assertGreater(aead["metrics"]["aead_entropy"]["mean"], 7.5)
 
+    def test_keyed_matrix_aggregation_and_plot(self):
+        import json
+        from pathlib import Path
+        import tempfile
+        from run_keyed_matrix import aggregate_keyed_matrix
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            seeds = [1, 2, 3]
+            for s, tp in ((1, 0.7), (2, 0.75), (3, 0.8)):
+                rdir = root / "runs" / f"sz32_s{s}"
+                (rdir / "ood" / "unseen_fonts_true_key").mkdir(parents=True)
+                (rdir / "ood" / "unseen_fonts_1bit_wrong").mkdir(parents=True)
+                (rdir / "history.json").write_text(json.dumps([{"epoch": 1, "val_loss": -0.3}]), encoding="utf-8")
+                (rdir / "timing.json").write_text(json.dumps({"train_seconds": 10.0}), encoding="utf-8")
+                sec = {
+                    "trained_true_key": {"pcc": {"mean": tp}, "ssim": {"mean": 0.2}, "psnr_db": {"mean": 11.0}},
+                    "trained_1bit_flipped_keys": {"pcc": {"mean": 0.1}, "ssim": {"mean": 0.03}, "psnr_db": {"mean": 6.5}},
+                    "trained_random_wrong_keys": {"pcc": {"mean": 0.08}, "ssim": {"mean": 0.03}, "psnr_db": {"mean": 6.3}},
+                    "untrained_baseline": {"pcc": {"mean": -0.02}, "ssim": {"mean": 0.04}, "psnr_db": {"mean": 6.6}},
+                    "raw_autocorr_baseline": {"pcc": {"mean": 0.14}, "ssim": {"mean": 0.02}, "psnr_db": {"mean": 8.7}},
+                    "paired_delta_pcc_true_minus_1bit_flip": {"mean": tp - 0.1},
+                    "paired_delta_pcc_true_minus_random_wrong": {"mean": tp - 0.08},
+                }
+                (rdir / "security_summary.json").write_text(json.dumps(sec), encoding="utf-8")
+                for sub, pval in (("unseen_fonts_true_key", tp - 0.1), ("unseen_fonts_1bit_wrong", 0.05)):
+                    (rdir / "ood" / sub / "summary.json").write_text(
+                        json.dumps({"pcc": {"mean": pval}, "ssim": {"mean": 0.05}, "psnr_db": {"mean": 9.0}}),
+                        encoding="utf-8",
+                    )
+
+            summary = aggregate_keyed_matrix(root, [32], seeds, metadata={"device": "cpu"})
+            st = summary["by_resolution"]["32"]["id_security"]["trained_true_key"]["pcc"]
+            self.assertEqual(st["n"], 3)
+            self.assertAlmostEqual(st["mean"], 0.75, places=6)
+            self.assertAlmostEqual(st["sample_sd"], 0.05, places=6)
+            self.assertTrue((root / "matrix_keyed_summary.md").is_file())
+            self.assertTrue((root / "matrix_keyed_runs.csv").is_file())
+            self.assertTrue((root / "matrix_keyed_comparison.png").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

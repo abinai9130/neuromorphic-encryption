@@ -105,3 +105,43 @@ python evaluate_security.py --model checkpoints/keyed_32/best_model.pth --num-im
 | Wrong-key rejection (`50` trials) | `0%` | **`100% (50/50)`** | `100%` |
 | 1-bit tamper rejection (`50` trials) | `0%` | **`100% (50/50)`** | `100%` |
 
+## 7. Multi-Seed & `128×128` `KeyedUNet` Validation (ID + OOD)
+
+To verify that `KeyedUNet` key collapse holds consistently across random seeds,
+higher resolution, and out-of-distribution characters, we ran
+[`run_keyed_matrix.py`](../run_keyed_matrix.py) across seeds `42, 123, 456` at
+`32×32` (`25` ep, `samples_per_image=2`) and `128×128` (`15` ep,
+`samples_per_image=1`):
+
+```bash
+python run_keyed_matrix.py --sizes 32 --seeds 42 123 456 --epochs 25 --samples-per-image 2 --output outputs/matrix_keyed --skip-existing
+python run_keyed_matrix.py --sizes 128 --seeds 42 123 456 --epochs 15 --samples-per-image 1 --output outputs/matrix_keyed --skip-existing
+python run_keyed_matrix.py --sizes 32 128 --seeds 42 123 456 --output outputs/matrix_keyed --aggregate-only
+```
+
+| Resolution | Group | Condition | Seeds | PCC (mean ± SD) | SSIM (mean ± SD) | PSNR dB (mean ± SD) |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: |
+| `32×32` | ID | `trained_true_key` | 3 | **`0.6442 ± 0.1192`** | `0.1570 ± 0.0390` | `9.67 ± 1.42` |
+| `32×32` | ID | `trained_1bit_flipped_keys` | 3 | `0.0978 ± 0.0682` | `0.0208 ± 0.0139` | `6.67 ± 0.28` |
+| `32×32` | ID | `trained_random_wrong_keys` | 3 | `0.0731 ± 0.0351` | `0.0184 ± 0.0126` | `6.48 ± 0.24` |
+| `32×32` | ID | `untrained_baseline` | 3 | `-0.0045 ± 0.0260` | `0.0161 ± 0.0222` | `6.70 ± 0.08` |
+| `32×32` | ID Δ | `true − 1-bit flip` / `true − random` | 3 | **`+0.5464 ± 0.1224`** / **`+0.5711 ± 0.1069`** | — | — |
+| `32×32` | OOD | `unseen_fonts` (true vs. 1-bit wrong) | 3 | **`0.5195 ± 0.0393`** vs. `0.0614 ± 0.0105` | `0.0727` vs. `0.0043` | `9.27` vs. `6.80` |
+| `32×32` | OOD Δ | `unseen_fonts` (`true − 1-bit flip`) | 3 | **`+0.4582 ± 0.0310`** | — | — |
+| `32×32` | OOD | `natural_grayscale` (true vs. 1-bit wrong) | 3 | `-0.0303 ± 0.0090` vs. `0.0082 ± 0.0236` | `0.0463` vs. `0.1200` | `9.45` vs. `14.36` |
+| `128×128` | ID | `trained_true_key` | 3 | **`0.5029 ± 0.0202`** | `0.0445 ± 0.0204` | `6.67 ± 2.13` |
+| `128×128` | ID | `trained_1bit_flipped_keys` | 3 | `0.1676 ± 0.0260` | `0.0474 ± 0.0052` | `6.34 ± 0.19` |
+| `128×128` | ID | `trained_random_wrong_keys` | 3 | `0.1513 ± 0.0327` | `0.0499 ± 0.0063` | `6.18 ± 0.33` |
+| `128×128` | ID | `untrained_baseline` | 3 | `0.0274 ± 0.0042` | `0.0653 ± 0.0231` | `6.58 ± 0.03` |
+| `128×128` | ID Δ | `true − 1-bit flip` / `true − random` | 3 | **`+0.3353 ± 0.0080`** / **`+0.3516 ± 0.0276`** | — | — |
+| `128×128` | OOD | `unseen_fonts` (true vs. 1-bit wrong) | 3 | **`0.4095 ± 0.0399`** vs. `0.1197 ± 0.0415` | `0.0074` vs. `0.0063` | `7.08` vs. `6.77` |
+| `128×128` | OOD Δ | `unseen_fonts` (`true − 1-bit flip`) | 3 | **`+0.2898 ± 0.0630`** | — | — |
+| `128×128` | OOD | `natural_grayscale` (true vs. 1-bit wrong) | 3 | `-0.0200 ± 0.0104` vs. `-0.0034 ± 0.0246` | `0.1591` vs. `0.2788` | `9.71` vs. `13.48` |
+
+Key sensitivity reproduces across **every seed and both resolutions**, including
+on unseen fonts (`+0.46` PCC at `32×32`, `+0.29` PCC at `128×128`), while
+`natural_grayscale` remains near `PCC ≈ -0.02` to `-0.03` under the true key
+due to the same autocorrelation phase/polarity limitation documented in
+[`docs/experiments.md`](experiments.md).
+
+

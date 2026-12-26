@@ -5,6 +5,8 @@ Simulation and reconstruction experiments inspired by:
 > Zhu et al., "Neuromorphic encryption: combining speckle correlography and event data for enhanced security", Advanced Photonics Nexus, 2024.  
 > [DOI: 10.1117/1.APN.3.5.056002](https://doi.org/10.1117/1.APN.3.5.056002)
 
+> **Key docs:** [Executive Report](docs/final_report.md) · [Experiments & OOD](docs/experiments.md) · [Security & Key Conditioning](docs/security.md) · [Experimental Data Audit](docs/audit.md)
+
 ## How It Works
 
 ### Encryption Pipeline (Forward Model)
