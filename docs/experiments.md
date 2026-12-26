@@ -40,35 +40,73 @@ paper-scale GPU configuration.
 | `128×128` | 15 | `-0.4734 ± 0.0844` | `[-0.5693, -0.4103]` | Steep drop epochs 6–8; plateaued epochs 11–14 |
 | `256×256` | 8 | `-0.4198 ± 0.0827` | `[-0.5119, -0.3516]` | **Still improving** at epoch 8 after BatchNorm transition at epochs 6–7 |
 
+### 256×256 Convergence Follow-Up (CPU, 20 Epochs, Patience 6)
+
+To confirm the post-epoch-8 plateau observed above, we ran
+[`examples/experiments/cpu_256_convergence.json`](../examples/experiments/cpu_256_convergence.json)
+(`256×256`, `samples_per_image = 1`, `epochs = 20`, `patience = 6`, seeds `42, 123, 456`):
+
+- **Per-seed stopping & best validation loss:**
+  - Seed `42`: best epoch `12` (`-0.4442`), early-stopped at epoch `18`
+  - Seed `123`: best epoch `18` (`-0.3962`), completed epoch `20`
+  - Seed `456`: best epoch `10` (`-0.5753`), early-stopped at epoch `16`
+  - Mean best val loss: **`-0.4719 ± 0.0927`** (down from `-0.4198 ± 0.0827` at 8 epochs)
+
+| Split | Budget | Seeds | Pairs/seed | PCC (mean ± SD) | SSIM (mean ± SD) | PSNR dB (mean ± SD) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| Held-out ID test | 8 ep (initial) | 3 | 5 | `0.5487 ± 0.0726` | `0.0708 ± 0.0174` | `8.48 ± 0.53` |
+| Held-out ID test | 16–20 ep (converged) | 3 | 5 | **`0.5739 ± 0.0563`** | **`0.0787 ± 0.0196`** | **`9.15 ± 1.04`** |
+| OOD: Unseen fonts | 8 ep (initial) | 3 | 24 | `0.4866 ± 0.0347` | `0.0241 ± 0.0009` | `8.71 ± 1.45` |
+| OOD: Unseen fonts | 16–20 ep (converged) | 3 | 24 | `0.4570 ± 0.0179` | `0.0252 ± 0.0009` | `9.38 ± 1.51` |
+| OOD: Natural grayscale | 8 ep (initial) | 3 | 13 | `-0.0302 ± 0.0047` | `0.3051 ± 0.0089` | `9.67 ± 0.24` |
+| OOD: Natural grayscale | 16–20 ep (converged) | 3 | 13 | `-0.0303 ± 0.0015` | `0.2624 ± 0.0219` | `8.79 ± 0.29` |
+
+Training `256×256` to early stopping improves held-out ID fidelity
+(`+0.025` PCC, `+0.67` dB PSNR, tighter seed SD), but slightly lowers
+`unseen_fonts` PCC (`-0.030`) and leaves `natural_grayscale` flat at
+**`PCC = -0.0303`** — confirming that OOD collapse is driven by training-set
+diversity (only 40 synthetic glyph sources), not insufficient epochs. *(Note: in
+the ragged mean validation curve after epoch 16, early-stopped seeds drop out
+of the average, so only the per-seed curves reflect individual trajectories.)*
+
 ## 2. Key Findings
 
-1. **Severe OOD collapse on natural grayscale images:** Across every resolution,
-   PCC drops to **`-0.03`** (effectively zero correlation) on `natural_grayscale`.
-   The apparent increase in SSIM (`0.045 → 0.183 → 0.305`) at higher resolution
-   reflects smoother local luminance patches inside the fixed `7×7` SSIM window
-   rather than structural reconstruction.
+1. **Severe OOD collapse on natural grayscale images:** Across every resolution
+   (and even after `256×256` early stopping), PCC drops to **`-0.03`**
+   (effectively zero correlation) on `natural_grayscale`. The apparent increase
+   in SSIM (`0.045 → 0.183 → 0.305` / `0.262`) at higher resolution reflects
+   smoother local luminance patches inside the fixed `7×7` SSIM window rather
+   than structural reconstruction.
 2. **Modest font and glyph shift penalty:** Moving from the synthetic training
    font (`DejaVuSans-Bold`) to unseen serif/monospace/oblique fonts and unseen
    lowercase/symbol classes reduces PCC by `0.06–0.12` (`0.668 → 0.551` at
-   `32×32`, `0.590 → 0.485` at `128×128`, `0.549 → 0.487` at `256×256`), with
-   low variance across seeds (`SD = 0.007–0.035`).
-3. **High-resolution runs need GPU convergence budgets:** At `128×128` and
-   `256×256`, BatchNorm running statistics lag during epochs 1–5 (validation
-   loss flat near `+0.15` to `+0.19`) before dropping sharply around epoch 6.
-   The 8-epoch CPU `256×256` run has not yet plateaued; full paper-scale
-   convergence requires GPU training with more scattering conditions per image.
+   `32×32`, `0.590 → 0.485` at `128×128`, `0.574 → 0.457` at converged
+   `256×256`), with low variance across seeds (`SD = 0.007–0.035`).
+3. **High-resolution BatchNorm transition:** At `128×128` and `256×256`,
+   BatchNorm running statistics lag during epochs 1–5 (validation loss flat
+   near `+0.12` to `+0.19`) before dropping sharply around epoch 6 and
+   plateauing by epochs 10–18.
 4. **High variance on 5-image ID test splits:** With 50 base images split
    `40 / 5 / 5`, single-seed ID test PCC swings substantially across seeds
-   (`SD = 0.07–0.10`), underscoring the need for larger external datasets and
+   (`SD = 0.06–0.10`), underscoring the need for larger external datasets and
    multi-seed reporting.
 
 ## 3. Running the Full Paper-Scale GPU Matrix
+
+> **GPU install note:** Do **not** install `requirements.txt` (or run
+> `setup-cloud.sh`) on a GPU machine because it pins `torch==2.8.0+cpu`. Use
+> [`requirements-gpu.txt`](../requirements-gpu.txt) (`torch==2.8.0+cu126`) or
+> the turnkey notebook
+> [`notebooks/gpu_paper_scale.ipynb`](../notebooks/gpu_paper_scale.ipynb)
+> (Colab / Kaggle ready, with optional MNIST / Fashion-MNIST PNG export and
+> automatic results zip download).
 
 Use [`examples/experiments/gpu_paper_scale.json`](../examples/experiments/gpu_paper_scale.json)
 (`128×128` and `256×256`, 5 seeds `[42, 123, 456, 789, 1024]`, 8 scattering
 conditions per image, 50 epochs, early stopping patience `10`):
 
 ```bash
+pip install -r requirements-gpu.txt
 python run_experiments.py \
   --config examples/experiments/gpu_paper_scale.json \
   --skip-existing

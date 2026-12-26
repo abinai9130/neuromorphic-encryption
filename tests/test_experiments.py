@@ -109,13 +109,22 @@ class OodAndMatrixTests(unittest.TestCase):
             self.assertTrue((root / "matrix_comparison.png").is_file())
 
     def test_preset_configs_are_valid_json(self):
-        for rel in ("examples/experiments/cpu_matrix.json", "examples/experiments/gpu_paper_scale.json"):
+        for rel in (
+            "examples/experiments/cpu_matrix.json",
+            "examples/experiments/cpu_256_convergence.json",
+            "examples/experiments/gpu_paper_scale.json",
+        ):
             data = json.loads(Path(rel).read_text(encoding="utf-8"))
             self.assertGreaterEqual(len(data["seeds"]), 3)
-            self.assertGreaterEqual(len(data["specs"]), 2)
+            self.assertGreaterEqual(len(data["specs"]), 1)
             for spec in data["specs"]:
                 self.assertIn("image_size", spec)
                 self.assertIn("epochs", spec)
+
+        nb = json.loads(Path("notebooks/gpu_paper_scale.ipynb").read_text(encoding="utf-8"))
+        self.assertEqual(nb["nbformat"], 4)
+        self.assertGreaterEqual(len(nb["cells"]), 5)
+        self.assertTrue(Path("requirements-gpu.txt").is_file())
 
 
 if __name__ == "__main__":

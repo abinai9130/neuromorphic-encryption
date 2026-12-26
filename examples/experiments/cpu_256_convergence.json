@@ -1,0 +1,17 @@
+{
+  "description": "CPU-feasible 256x256 convergence check (20 epochs, patience 6, samples_per_image=1, 3 seeds) to confirm the post-epoch-8 validation loss plateau.",
+  "output": "outputs/matrix_cpu_256_conv",
+  "seeds": [42, 123, 456],
+  "ood_samples_per_image": 1,
+  "specs": [
+    {
+      "image_size": 256,
+      "epochs": 20,
+      "batch_size": 4,
+      "lr": 0.001,
+      "samples_per_image": 1,
+      "patience": 6,
+      "min_delta": 0.0
+    }
+  ]
+}
