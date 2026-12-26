@@ -16,10 +16,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install pinned CPU dependencies
+      - name: Install pinned CPU and monitoring dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install --no-cache-dir -r requirements.txt
+          python -m pip install --no-cache-dir -r requirements.txt -r requirements-monitoring.txt
 
       - name: Run unit tests
         run: python -m unittest discover -s tests -v

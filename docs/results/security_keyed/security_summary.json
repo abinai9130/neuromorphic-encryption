@@ -1,0 +1,275 @@
+{
+  "image_size": 32,
+  "model_type": "KeyedUNet",
+  "num_images": 5,
+  "primary_seed": 42,
+  "num_alt_seeds": 10,
+  "model_path": "checkpoints/keyed_32/best_model.pth",
+  "ideals": {
+    "entropy_8bit": 8.0,
+    "adjacent_correlation": 0.0,
+    "npcr_pct_8bit": 99.609375,
+    "uaci_pct_continuous": 33.33333333333333
+  },
+  "key_space": {
+    "implementation_seed_bits": 256,
+    "implementation_key_count": "2^256",
+    "implementation_brute_forceable": false,
+    "theoretical_phase_mask_bits": 8192,
+    "phase_bits_per_pixel": 8,
+    "pixels": 1024,
+    "note": "Uses a 256-bit key (2^256 states, infeasible to brute force) via HMAC-SHA256 + PCG64 phase generation and FiLM conditioning. Pair with HMAC-SHA256-CTR-EtM AEAD wrapping for cryptographic confidentiality."
+  },
+  "ciphertext_metrics": {
+    "plaintext_entropy": {
+      "finite_count": 5,
+      "mean": 0.9311414438584414,
+      "sample_sd": 0.2967686119114337
+    },
+    "plaintext_corr_h": {
+      "finite_count": 5,
+      "mean": 0.8363113107128536,
+      "sample_sd": 0.05122068441554453
+    },
+    "plaintext_corr_v": {
+      "finite_count": 5,
+      "mean": 0.8827291039531519,
+      "sample_sd": 0.05118543418114949
+    },
+    "plaintext_corr_d": {
+      "finite_count": 5,
+      "mean": 0.7419533296930133,
+      "sample_sd": 0.08316393561106512
+    },
+    "speckle_log_entropy": {
+      "finite_count": 5,
+      "mean": 7.287576884361701,
+      "sample_sd": 0.12590699089017024
+    },
+    "speckle_log_corr_h": {
+      "finite_count": 5,
+      "mean": 0.4762350343675692,
+      "sample_sd": 0.30945122888098087
+    },
+    "speckle_log_corr_v": {
+      "finite_count": 5,
+      "mean": 0.2596635584414842,
+      "sample_sd": 0.0926423827203515
+    },
+    "speckle_log_corr_d": {
+      "finite_count": 5,
+      "mean": 0.14897938725665347,
+      "sample_sd": 0.1156895635911891
+    },
+    "events_entropy": {
+      "finite_count": 5,
+      "mean": 2.24109108107542,
+      "sample_sd": 0.3198508434288181
+    },
+    "events_corr_h": {
+      "finite_count": 5,
+      "mean": 0.3056050237904248,
+      "sample_sd": 0.34149055482268226
+    },
+    "events_corr_v": {
+      "finite_count": 5,
+      "mean": 0.1687061339971397,
+      "sample_sd": 0.08101255813247606
+    },
+    "events_corr_d": {
+      "finite_count": 5,
+      "mean": 0.08947676814669692,
+      "sample_sd": 0.10562863981059162
+    },
+    "autocorrelation_entropy": {
+      "finite_count": 5,
+      "mean": 5.218668343245499,
+      "sample_sd": 0.2696227272664727
+    },
+    "autocorrelation_corr_h": {
+      "finite_count": 5,
+      "mean": 0.44733737174695837,
+      "sample_sd": 0.33674934194369865
+    },
+    "autocorrelation_corr_v": {
+      "finite_count": 5,
+      "mean": 0.3302752137986205,
+      "sample_sd": 0.1094133621438105
+    },
+    "autocorrelation_corr_d": {
+      "finite_count": 5,
+      "mean": 0.22378591095270145,
+      "sample_sd": 0.1776874026184197
+    },
+    "key_change_npcr_pct": {
+      "finite_count": 5,
+      "mean": 97.1875,
+      "sample_sd": 0.8960991989808174
+    },
+    "key_change_uaci_pct": {
+      "finite_count": 5,
+      "mean": 4.902956495098039,
+      "sample_sd": 1.9930907946053251
+    },
+    "plaintext_1px_npcr_pct": {
+      "finite_count": 5,
+      "mean": 91.171875,
+      "sample_sd": 1.8677635421578564
+    },
+    "plaintext_1px_uaci_pct": {
+      "finite_count": 5,
+      "mean": 1.5605085784313726,
+      "sample_sd": 0.26573754134704797
+    }
+  },
+  "aead_metrics": {
+    "metrics": {
+      "aead_entropy": {
+        "finite_count": 5,
+        "mean": 7.809724772540301,
+        "sample_sd": 0.0243930541162177
+      },
+      "aead_corr_h": {
+        "finite_count": 5,
+        "mean": 0.015110218686575208,
+        "sample_sd": 0.034255566470778306
+      },
+      "aead_corr_v": {
+        "finite_count": 5,
+        "mean": -0.022786632336811784,
+        "sample_sd": 0.01856944057774601
+      },
+      "aead_corr_d": {
+        "finite_count": 5,
+        "mean": 0.00852220553740753,
+        "sample_sd": 0.018109552398984603
+      },
+      "aead_1bit_key_npcr_pct": {
+        "finite_count": 5,
+        "mean": 99.58984375,
+        "sample_sd": 0.04367320268554277
+      },
+      "aead_1bit_key_uaci_pct": {
+        "finite_count": 5,
+        "mean": 33.28553921568627,
+        "sample_sd": 0.7927126250713645
+      },
+      "aead_plaintext_1px_fresh_nonce_npcr_pct": {
+        "finite_count": 5,
+        "mean": 99.5703125,
+        "sample_sd": 0.22482157096135427
+      },
+      "aead_plaintext_1px_fresh_nonce_uaci_pct": {
+        "finite_count": 5,
+        "mean": 32.91865808823529,
+        "sample_sd": 0.8513487591710253
+      }
+    },
+    "auth_checks": {
+      "trials": 50,
+      "wrong_key_rejected": 50,
+      "tamper_rejected": 50,
+      "wrong_key_rejection_rate": 1.0,
+      "tamper_rejection_rate": 1.0
+    },
+    "algorithm": "HMAC-SHA256-CTR-EtM (256-bit key, 128-bit nonce)"
+  },
+  "key_sensitivity": {
+    "trained_true_key": {
+      "pcc": {
+        "finite_count": 5,
+        "mean": 0.7726611298081723,
+        "sample_sd": 0.02998322164098443
+      },
+      "ssim": {
+        "finite_count": 5,
+        "mean": 0.20176141926300914,
+        "sample_sd": 0.047885983729397515
+      },
+      "psnr_db": {
+        "finite_count": 5,
+        "mean": 11.088460930090914,
+        "sample_sd": 1.4163072737029925
+      }
+    },
+    "trained_1bit_flipped_keys": {
+      "pcc": {
+        "finite_count": 50,
+        "mean": 0.14290983798801415,
+        "sample_sd": 0.24156574422020846
+      },
+      "ssim": {
+        "finite_count": 50,
+        "mean": 0.03493916228253136,
+        "sample_sd": 0.04309706914176742
+      },
+      "psnr_db": {
+        "finite_count": 50,
+        "mean": 6.415637008901861,
+        "sample_sd": 0.8003678798358498
+      }
+    },
+    "trained_random_wrong_keys": {
+      "pcc": {
+        "finite_count": 50,
+        "mean": 0.10410966296218685,
+        "sample_sd": 0.19850343320796746
+      },
+      "ssim": {
+        "finite_count": 50,
+        "mean": 0.032624775662715065,
+        "sample_sd": 0.04386188208893633
+      },
+      "psnr_db": {
+        "finite_count": 50,
+        "mean": 6.252238740433142,
+        "sample_sd": 0.5703264484672761
+      }
+    },
+    "untrained_baseline": {
+      "pcc": {
+        "finite_count": 5,
+        "mean": -0.03442418851899547,
+        "sample_sd": 0.18482024117158535
+      },
+      "ssim": {
+        "finite_count": 5,
+        "mean": 0.04170355811198333,
+        "sample_sd": 0.08703558165283809
+      },
+      "psnr_db": {
+        "finite_count": 5,
+        "mean": 6.633960341219849,
+        "sample_sd": 0.2793136062455558
+      }
+    },
+    "raw_autocorr_baseline": {
+      "pcc": {
+        "finite_count": 5,
+        "mean": 0.14008021188973693,
+        "sample_sd": 0.09413169704249398
+      },
+      "ssim": {
+        "finite_count": 5,
+        "mean": 0.01977039250043646,
+        "sample_sd": 0.012367404103886115
+      },
+      "psnr_db": {
+        "finite_count": 5,
+        "mean": 8.747355753820184,
+        "sample_sd": 1.9097316063348309
+      }
+    },
+    "paired_delta_pcc_true_minus_1bit_flip": {
+      "finite_count": 5,
+      "mean": 0.6297512918201581,
+      "sample_sd": 0.11763109997195273
+    },
+    "paired_delta_pcc_true_minus_random_wrong": {
+      "finite_count": 5,
+      "mean": 0.6685514668459853,
+      "sample_sd": 0.124385946096253
+    }
+  },
+  "conclusion": "KeyedUNet demonstrates behavioral 256-bit key sensitivity (wrong and 1-bit-flipped keys collapse relative to the true key). However, FiLM conditioning alone does not provide cryptographic confidentiality against an adversary holding raw autocorrelation; pair with the 256-bit HMAC-SHA256-CTR-EtM AEAD wrapper for confidentiality and tamper rejection."
+}

@@ -1,11 +1,20 @@
 # Neuromorphic Encryption: Implementation
 
+[![CI](https://github.com/abinai9130/neuromorphic-encryption/actions/workflows/ci.yml/badge.svg)](https://github.com/abinai9130/neuromorphic-encryption/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/badge/release-v1.0.0-0f766e.svg)](https://github.com/abinai9130/neuromorphic-encryption/releases/tag/v1.0.0)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/abinai9130/neuromorphic-encryption/blob/main/notebooks/gpu_paper_scale.ipynb)
+
 Simulation and reconstruction experiments inspired by:
 
 > Zhu et al., "Neuromorphic encryption: combining speckle correlography and event data for enhanced security", Advanced Photonics Nexus, 2024.  
 > [DOI: 10.1117/1.APN.3.5.056002](https://doi.org/10.1117/1.APN.3.5.056002)
 
-> **Key docs:** [Executive Report](docs/final_report.md) · [Experiments & OOD](docs/experiments.md) · [Security & Key Conditioning](docs/security.md) · [Experimental Data Audit](docs/audit.md)
+> **Key docs:** [Executive Report](docs/final_report.md) · [Experiments & OOD](docs/experiments.md) · [Security & Key Conditioning](docs/security.md) · [Published Results](docs/results/gpu_paper_scale/) · [Experimental Data Audit](docs/audit.md)
+
+## Research Architecture
+
+![Neuromorphic Encryption research pipeline and security architecture](docs/assets/architecture.svg)
 
 ## How It Works
 
@@ -315,3 +324,54 @@ and model tensor names, shapes, dtypes and finite values before applying weights
 Older project checkpoints without `image_size` use the CLI fallback. Serialized
 model objects are unsupported. Restricted loading still permits resource
 exhaustion from malformed or oversized files. Verify provenance before loading.
+
+## Monitoring Dashboard
+
+Install the monitoring extras and run the Streamlit viewer locally:
+
+```bash
+pip install -r requirements-monitoring.txt
+streamlit run dashboard.py
+```
+
+![Experiment monitor dashboard showing learning curves and held-out scores with mean ± SD](docs/assets/dashboard_scores.png)
+
+### Docker
+
+Build and run the containerized dashboard (mounts local `outputs/` and `checkpoints/`):
+
+```bash
+docker build -t neuromorphic-encryption .
+docker run --rm -p 8501:8501 \
+  -v "$PWD/outputs:/app/outputs" \
+  -v "$PWD/checkpoints:/app/checkpoints" \
+  neuromorphic-encryption
+```
+
+Override the command to run training or security evaluation inside the container:
+
+```bash
+docker run --rm neuromorphic-encryption python -m unittest discover -s tests -v
+```
+
+### Public Dashboard Deployment
+
+- **Streamlit Community Cloud (free, zero config):** connect `abinai9130/neuromorphic-encryption` on [share.streamlit.io](https://share.streamlit.io), select branch `main`, main file `dashboard.py`, and it automatically installs `requirements.txt` + `requirements-monitoring.txt` (shows the recorded `examples/cpu/` run by default).
+- **Cloud Run / Hugging Face Spaces (Docker):** deploy the included [`Dockerfile`](Dockerfile) listening on port `8501` with healthcheck at `/_stcore/health`.
+
+## Published Machine-Readable Results
+
+| Artifact set | Path | Contents |
+| :--- | :--- | :--- |
+| Full 5-seed `Tesla T4` GPU matrix + MNIST | [`docs/results/gpu_paper_scale/`](docs/results/gpu_paper_scale/) | `matrix_summary.json`, `matrix_runs.csv`, `matrix_summary.md`, `matrix_comparison.png` |
+| Multi-seed `KeyedUNet` validation (`32×32`, `128×128` + OOD) | [`docs/results/keyed_matrix/`](docs/results/keyed_matrix/) | `matrix_keyed_summary.json`, `matrix_keyed_runs.csv`, `matrix_keyed_summary.md`, `matrix_keyed_comparison.png` |
+| `KeyedUNet` + AEAD security evaluation | [`docs/results/security_keyed/`](docs/results/security_keyed/) | `security_summary.json`, `key_sensitivity.csv`, `ciphertext_metrics.csv`, `security_report.png` |
+
+## Citation
+
+If you use this code or published benchmark results, please cite it using [`CITATION.cff`](CITATION.cff) (also supported directly by GitHub's **Cite this repository** button).
+
+## License
+
+Released under the [MIT License](LICENSE).
+

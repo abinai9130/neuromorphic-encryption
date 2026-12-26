@@ -1,0 +1,32 @@
+cff-version: 1.2.0
+title: "Neuromorphic Encryption: Speckle-Event Simulation, Key-Conditioned Reconstruction & Security Evaluation"
+message: "If you use this software or benchmark results in your research, please cite it using the metadata below."
+type: software
+version: "1.0.0"
+date-released: "2026-12-26"
+license: MIT
+repository-code: "https://github.com/abinai9130/neuromorphic-encryption"
+url: "https://github.com/abinai9130/neuromorphic-encryption"
+authors:
+  - given-names: Abinai
+    family-names: Natraj
+    alias: abinai9130
+keywords:
+  - neuromorphic imaging
+  - speckle correlography
+  - event camera
+  - phase retrieval
+  - optical encryption
+  - PyTorch
+  - U-Net
+  - FiLM conditioning
+  - security evaluation
+references:
+  - type: article
+    title: "Neuromorphic encryption: combining speckle correlography and event data for enhanced security"
+    authors:
+      - family-names: Zhu
+    journal: "Advanced Photonics Nexus"
+    year: 2024
+    doi: "10.1117/1.APN.3.5.056002"
+    url: "https://doi.org/10.1117/1.APN.3.5.056002"
