@@ -96,6 +96,11 @@ def _resolve_specs(args) -> List[Dict]:
         ),
         "patience": args.patience if args.patience is not None else preset.get("patience", 0),
         "min_delta": args.min_delta if args.min_delta is not None else preset.get("min_delta", 0.0),
+        "dataset_mode": (
+            args.dataset_mode
+            if args.dataset_mode is not None
+            else preset.get("dataset_mode", "synthetic")
+        ),
     }
 
     if args.sizes is not None:
@@ -172,6 +177,7 @@ def _run_training(
         "--patience", str(spec["patience"]),
         "--min-delta", str(spec["min_delta"]),
         "--seed", str(seed),
+        "--dataset_mode", str(spec.get("dataset_mode", "synthetic")),
         "--save_dir", str(run_dir),
         "--checkpoint_dir", str(ckpt_dir),
         "--evaluate-test",
@@ -470,6 +476,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--patience", type=int, default=None, help="Early stopping patience (0 disables)")
     parser.add_argument("--min-delta", type=float, default=None, help="Minimum val loss delta for patience")
     parser.add_argument("--image-dir", type=str, default=None, help="Optional custom training image directory")
+    parser.add_argument("--dataset-mode", type=str, default=None, choices=["synthetic", "mixed"],
+                        help="Dataset mode: synthetic or mixed (leak-free natural + procedural)")
     parser.add_argument("--ood-dir", type=str, default=None, help="Optional external OOD dir (e.g., MNIST PNGs)")
     parser.add_argument("--max-external-images", type=int, default=None, help="Cap images loaded from --ood-dir")
     parser.add_argument("--ood-samples-per-image", type=int, default=None, help="Scattering repeats per OOD image")

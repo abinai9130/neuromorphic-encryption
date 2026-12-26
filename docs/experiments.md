@@ -127,3 +127,58 @@ All outputs are written to the configured output directory:
 - `matrix_summary.json` — mean, sample SD, min, and max across seeds
 - `matrix_summary.md` — ready-to-paste Markdown table
 - `matrix_comparison.png` — grouped ID/OOD bar chart and validation curves
+
+## 4. Leak-Free Mixed-Domain Training & OOD Physics Diagnosis
+
+To test whether the **`PCC ≈ -0.03`** natural-grayscale failure was caused purely by
+training-set diversity, we added `dataset_mode="mixed"` in
+[`utils/dataset.py`](../utils/dataset.py) (116 base images per seed):
+- **50 synthetic glyphs/shapes/noise** (`DejaVuSans-Bold`, keeping every font in
+  `UNSEEN_FONT_CANDIDATES` held out)
+- **36 real natural crops** from 9 `skimage.data` images **strictly disjoint**
+  from the 13 OOD test images (`chelsea`, `coffee`, `cell`, `hubble_deep_field`,
+  `immunohistochemistry`, `microaneurysms`, `retina`, `rocket`, `colorwheel`;
+  enforced by unit test in [`tests/test_experiments.py`](../tests/test_experiments.py))
+- **30 procedural continuous-tone scenes** (linear gradients, sinusoidal waves,
+  and layered Gaussian blobs)
+
+Reproduce with [`examples/experiments/cpu_mixed_ood.json`](../examples/experiments/cpu_mixed_ood.json):
+
+```bash
+python run_experiments.py --config examples/experiments/cpu_mixed_ood.json --sizes 32 --epochs 25 --skip-existing
+python run_experiments.py --config examples/experiments/cpu_mixed_ood.json --sizes 128 --epochs 12 --skip-existing
+```
+
+### Before vs. After (3 seeds: `42, 123, 456`, mean ± sample SD)
+
+| Resolution | Training Mode | Held-out ID PCC | OOD `unseen_fonts` PCC | OOD `natural_grayscale` PCC | Natural SSIM | Natural PSNR (dB) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| `32×32` | Synthetic-only (baseline) | **`0.6680 ± 0.1008`** | **`0.5514 ± 0.0073`** | `-0.0305 ± 0.0056` | `0.0451 ± 0.0114` | `8.99 ± 0.28` |
+| `32×32` | Mixed + polarity inversion *(ablation)* | `0.2760 ± 0.0366` | `0.4495 ± 0.0628` | **`-0.0002 ± 0.0393`** | **`0.1468 ± 0.0128`** | **`13.57 ± 0.63`** |
+| `32×32` | Mixed (no inversion, final) | `0.3108 ± 0.0319` | `0.5074 ± 0.0189` | `-0.0394 ± 0.0088` | `0.0981 ± 0.0025` | `11.64 ± 0.45` |
+| `128×128` | Synthetic-only (baseline) | **`0.5902 ± 0.0779`** | **`0.4850 ± 0.0225`** | `-0.0293 ± 0.0008` | `0.1827 ± 0.0172` | `8.89 ± 0.47` |
+| `128×128` | Mixed (no inversion, final) | `0.2959 ± 0.0656` | `0.4465 ± 0.0431` | `-0.0266 ± 0.0094` | **`0.2428 ± 0.0181`** | **`11.01 ± 0.44`** |
+
+### Why Mean Natural PCC Remains Near Zero (Physics Diagnosis)
+
+1. **Polarity-inversion ablation:** Adding random polarity inversion (`1 - image`)
+   initially pushed natural PSNR up **`+4.58 dB`** (`8.99 → 13.57 dB`) and SSIM
+   `3.25×` (`0.045 → 0.147`), because inverting creates a `1-to-2` label
+   contradiction (autocorrelation discards contrast sign), pulling predictions
+   toward flat mid-gray. Removing inversion restored `unseen_fonts` (`0.450 →
+   0.507` PCC) and ID convergence (`train_loss`: `-0.148 → -0.314`) while still
+   improving natural SSIM and PSNR (`+2.1–2.7 dB`) at both resolutions.
+2. **Per-image breakdown (`32×32` seed `42`, mixed no-inversion):**
+   - **Compact bright-on-dark scenes succeed:** `clock` **`+0.481`** (up from
+     `+0.364`), `shepp_logan_phantom` **`+0.238`** (up from `+0.145`), and
+     low-mean held-out ID crops score `+0.55` to `+0.71` PCC.
+   - **Bright-background / dense scenes cancel out the mean:** `horse`
+     (`-0.544`), `camera` (`-0.375`), `page` (`-0.169`), and `text` (`-0.118`).
+3. **Conclusion:** Recovering arbitrary natural photographs from a **single
+   unconstrained autocorrelation** `IFFT(|FFT(I_events)|²)` is fundamentally
+   ill-posed (Fourier phase, 180° orientation, and contrast polarity are all
+   discarded). Mixed-domain training improves continuous-tone PSNR (`+2.1–2.7 dB`)
+   and SSIM (`+0.05–0.06`) and boosts compact dark-background targets, but full
+   natural-image reconstruction requires preserving phase/polarity (e.g., direct
+   event-frame decoding or a reference beam) rather than data augmentation alone.
+

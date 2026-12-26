@@ -135,6 +135,9 @@ def main():
                         help='Directory to save model checkpoints')
     
     parser.add_argument('--seed', type=int, default=42, help='Training, split and evaluation seed')
+    parser.add_argument('--dataset_mode', type=str, default='synthetic',
+                        choices=['synthetic', 'mixed'],
+                        help='Dataset mode: synthetic (50 glyphs/shapes/noise) or mixed (leak-free natural + procedural)')
     args = add_controls(parser)
     generator = seed_training(args.seed)
     
@@ -153,7 +156,8 @@ def main():
         samples_per_image=args.samples_per_image,
         num_shifts_range=(2, 5),
         shift_pixels_range=(1, 4),
-        seed=args.seed, augment=True
+        seed=args.seed, augment=True,
+        dataset_mode=args.dataset_mode,
     )
     
     train_dataset, val_dataset, test_dataset = dataset.split()

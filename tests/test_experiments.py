@@ -108,10 +108,37 @@ class OodAndMatrixTests(unittest.TestCase):
             self.assertTrue((root / "matrix_summary.md").is_file())
             self.assertTrue((root / "matrix_comparison.png").is_file())
 
+    def test_mixed_dataset_is_leak_free_and_diverse(self):
+        from utils.dataset import DISJOINT_NATURAL_TRAIN_SOURCES, NeuromorphicEncryptionDataset
+        from utils.ood import NATURAL_IMAGE_NAMES
+
+        # Enforce strict train/OOD disjointness (zero leakage)
+        overlap = set(DISJOINT_NATURAL_TRAIN_SOURCES) & set(NATURAL_IMAGE_NAMES)
+        self.assertEqual(overlap, set(), f"Leakage between train and OOD images: {overlap}")
+
+        ds_a = NeuromorphicEncryptionDataset(image_size=32, samples_per_image=1, seed=42, dataset_mode="mixed")
+        ds_b = NeuromorphicEncryptionDataset(image_size=32, samples_per_image=1, seed=42, dataset_mode="mixed")
+        self.assertEqual(len(ds_a.images), len(ds_b.images))
+        self.assertGreater(len(ds_a.images), 100)
+        np.testing.assert_allclose(ds_a.images[-1], ds_b.images[-1])
+
+        # Verify continuous-tone non-binary diversity exists
+        non_binary = sum(len(np.unique(img)) > 16 for img in ds_a.images)
+        self.assertGreaterEqual(non_binary, 50)
+        for img in ds_a.images:
+            self.assertEqual(img.shape, (32, 32))
+            self.assertGreaterEqual(float(img.min()), 0.0)
+            self.assertLessEqual(float(img.max()), 1.0)
+
+        train_ds, val_ds, test_ds = ds_a.split()
+        self.assertGreater(len(train_ds), len(val_ds))
+        self.assertGreater(len(test_ds), 5)
+
     def test_preset_configs_are_valid_json(self):
         for rel in (
             "examples/experiments/cpu_matrix.json",
             "examples/experiments/cpu_256_convergence.json",
+            "examples/experiments/cpu_mixed_ood.json",
             "examples/experiments/gpu_paper_scale.json",
         ):
             data = json.loads(Path(rel).read_text(encoding="utf-8"))

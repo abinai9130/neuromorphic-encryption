@@ -204,6 +204,9 @@ natural grayscale `skimage.data` images) plus GPU paper-scale instructions:
 # Reproducible CPU matrix (32, 128, 256 × 3 seeds)
 python run_experiments.py --config examples/experiments/cpu_matrix.json --skip-existing
 
+# Leak-free mixed-domain experiment (synthetic + disjoint natural crops + procedural scenes)
+python run_experiments.py --config examples/experiments/cpu_mixed_ood.json --skip-existing
+
 # Full paper-scale GPU matrix (install requirements-gpu.txt first, or use notebooks/gpu_paper_scale.ipynb)
 pip install -r requirements-gpu.txt
 python run_experiments.py --config examples/experiments/gpu_paper_scale.json --ood-dir data/mnist_png --skip-existing

@@ -20,6 +20,19 @@ import torch
 from torch.utils.data import Dataset
 from utils.speckle_physics import generate_training_pair
 
+# Real skimage.data sources strictly disjoint from utils.ood.NATURAL_IMAGE_NAMES
+DISJOINT_NATURAL_TRAIN_SOURCES = (
+    "chelsea",
+    "coffee",
+    "cell",
+    "hubble_deep_field",
+    "immunohistochemistry",
+    "microaneurysms",
+    "retina",
+    "rocket",
+    "colorwheel",
+)
+
 
 class NeuromorphicEncryptionDataset(Dataset):
     """
@@ -38,11 +51,11 @@ class NeuromorphicEncryptionDataset(Dataset):
     def __init__(self, image_dir: str = None, image_size: int = 256,
                  samples_per_image: int = 8, num_shifts_range=(2, 5),
                  shift_pixels_range=(1, 4), augment: bool = True,
-                 images=None, seed=42):
+                 images=None, seed=42, dataset_mode: str = "synthetic"):
         """
         Args:
             image_dir: Path to folder with custom images (jpg/png).
-                       If None, generates letter images automatically.
+                       If None, generates synthetic (or mixed) images automatically.
             image_size: Target image size (default 256x256 per the paper).
             samples_per_image: Number of different scattering conditions per image.
             num_shifts_range: Range for number of motion shifts.
@@ -50,12 +63,18 @@ class NeuromorphicEncryptionDataset(Dataset):
             augment: Whether to apply random augmentations.
             images: Optional normalized source arrays instead of loading files.
             seed: Controls synthetic noise patterns.
+            dataset_mode: ``"synthetic"`` (original 50 glyphs/shapes/noise) or
+                          ``"mixed"`` (synthetic + leak-free natural crops +
+                          procedural continuous-tone grayscale scenes).
         """
+        if dataset_mode not in ("synthetic", "mixed"):
+            raise ValueError(f"Unsupported dataset_mode: {dataset_mode!r}")
         self.image_size = image_size
         self.samples_per_image = samples_per_image
         self.num_shifts_range = num_shifts_range
         self.shift_pixels_range = shift_pixels_range
         self.augment = augment
+        self.dataset_mode = dataset_mode
 
         self.seed = seed
         self.eval_seed = None
@@ -76,13 +95,18 @@ class NeuromorphicEncryptionDataset(Dataset):
                     self.images.append(arr)
 
             if len(self.images) == 0:
-                print(f"No images found in {image_dir}, generating synthetic images...")
-                self.images = self._generate_synthetic_images()
+                print(f"No images found in {image_dir}, generating {dataset_mode} images...")
+                self.images = self._build_default_images()
         else:
-            print("No image directory provided, generating synthetic images...")
-            self.images = self._generate_synthetic_images()
+            print(f"No image directory provided, generating {dataset_mode} images...")
+            self.images = self._build_default_images()
 
         print(f"Dataset: {len(self.images)} base images × {samples_per_image} scattering conditions = {len(self)} samples")
+
+    def _build_default_images(self):
+        if self.dataset_mode == "mixed":
+            return self._generate_mixed_images()
+        return self._generate_synthetic_images()
 
     def _generate_synthetic_images(self, count=50):
         """Generate diverse synthetic images for training."""
@@ -147,6 +171,100 @@ class NeuromorphicEncryptionDataset(Dataset):
 
         return images
 
+    def _generate_mixed_images(self):
+        """Build a leak-free mixed training set: synthetic + disjoint natural + procedural.
+
+        Strictly excludes every image in ``utils.ood.NATURAL_IMAGE_NAMES`` and
+        every unseen font in ``utils.ood.UNSEEN_FONT_CANDIDATES`` so OOD scores
+        measure genuine cross-domain generalization without train/test leakage.
+        """
+        from skimage import data as skimage_data
+
+        size = self.image_size
+        images = list(self._generate_synthetic_images())
+
+        # Real natural grayscale/RGB images strictly disjoint from utils.ood.NATURAL_IMAGE_NAMES
+        rng = np.random.default_rng(self.seed + 31415)
+
+        for name in DISJOINT_NATURAL_TRAIN_SOURCES:
+            loader = getattr(skimage_data, name, None)
+            if loader is None:
+                continue
+            raw = np.asarray(loader())
+            if raw.dtype == np.bool_:
+                gray = raw.astype(np.float32)
+            elif raw.ndim == 3:
+                gray = (
+                    0.299 * raw[..., 0].astype(np.float32)
+                    + 0.587 * raw[..., 1].astype(np.float32)
+                    + 0.114 * raw[..., 2].astype(np.float32)
+                )
+                if raw.dtype == np.uint8:
+                    gray /= 255.0
+            elif raw.dtype == np.uint8:
+                gray = raw.astype(np.float32) / 255.0
+            else:
+                gray = raw.astype(np.float32)
+
+            lo, hi = float(gray.min()), float(gray.max())
+            if hi > lo:
+                gray = (gray - lo) / (hi - lo)
+            else:
+                continue
+
+            h, w = gray.shape
+            side = min(h, w)
+            # Full center square crop + 3 distinct multi-scale sub-crops per source
+            crops = [gray[(h - side) // 2:(h - side) // 2 + side, (w - side) // 2:(w - side) // 2 + side]]
+            for _ in range(3):
+                scale = float(rng.uniform(0.45, 0.85))
+                ch = max(16, int(side * scale))
+                y0 = int(rng.integers(0, max(1, h - ch + 1)))
+                x0 = int(rng.integers(0, max(1, w - ch + 1)))
+                crops.append(gray[y0:y0 + ch, x0:x0 + ch])
+
+            for crop in crops:
+                u8 = np.clip(np.round(crop * 255.0), 0, 255).astype(np.uint8)
+                resized = Image.fromarray(u8).resize((size, size), Image.BILINEAR)
+                images.append(np.asarray(resized, dtype=np.float32) / 255.0)
+
+        # Procedural continuous-tone grayscale scenes (gradients, blobs, waves, layered shapes)
+        yy, xx = np.mgrid[0:size, 0:size].astype(np.float32) / max(size - 1, 1)
+        for i in range(30):
+            bg_a = float(rng.uniform(0.0, 0.8))
+            bg_b = float(rng.uniform(0.0, 0.8))
+            theta = float(rng.uniform(0.0, 2.0 * np.pi))
+            proj = (xx - 0.5) * np.cos(theta) + (yy - 0.5) * np.sin(theta) + 0.5
+            canvas = bg_a * (1.0 - proj) + bg_b * proj
+
+            # Add smooth sinusoidal texture on half of procedural scenes
+            if i % 2 == 0:
+                fx = float(rng.uniform(1.0, 5.0))
+                fy = float(rng.uniform(1.0, 5.0))
+                phase = float(rng.uniform(0.0, 2.0 * np.pi))
+                amp = float(rng.uniform(0.08, 0.25))
+                canvas += amp * np.sin(2.0 * np.pi * (fx * xx + fy * yy) + phase)
+
+            # Layer 2-5 soft Gaussian blobs with mixed bright/dark polarity
+            n_blobs = int(rng.integers(2, 6))
+            for _ in range(n_blobs):
+                cx = float(rng.uniform(0.15, 0.85))
+                cy = float(rng.uniform(0.15, 0.85))
+                sigma = float(rng.uniform(0.08, 0.26))
+                sign = 1.0 if rng.random() > 0.4 else -1.0
+                strength = float(rng.uniform(0.25, 0.75)) * sign
+                dist2 = (xx - cx) ** 2 + (yy - cy) ** 2
+                canvas += strength * np.exp(-dist2 / (2.0 * sigma * sigma))
+
+            lo, hi = float(canvas.min()), float(canvas.max())
+            if hi > lo:
+                canvas = (canvas - lo) / (hi - lo)
+            else:
+                canvas = np.zeros_like(canvas)
+            images.append(canvas.astype(np.float32))
+
+        return images
+
     def split(self):
         """Partition sources before sampling, keeping exact duplicates together."""
         groups = {}
@@ -188,6 +306,17 @@ class NeuromorphicEncryptionDataset(Dataset):
             # Random horizontal flip
             if np.random.random() > 0.5:
                 image = np.fliplr(image).copy()
+
+            if self.dataset_mode == "mixed":
+                # Random vertical flip
+                if np.random.random() > 0.5:
+                    image = np.flipud(image).copy()
+                # Subtle intensity/contrast jitter keeping pixels in [0, 1]
+                # (No polarity inversion: autocorrelation discards contrast sign,
+                #  so inverting creates contradictory labels for identical inputs.)
+                gain = float(np.random.uniform(0.85, 1.15))
+                bias = float(np.random.uniform(-0.08, 0.08))
+                image = np.clip(image * gain + bias, 0.0, 1.0).astype(np.float32)
 
         # Random scattering parameters (different conditions per paper)
         if self.eval_seed is None:

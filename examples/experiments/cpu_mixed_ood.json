@@ -1,0 +1,27 @@
+{
+  "description": "Leak-free mixed-domain CPU experiment (synthetic glyphs + disjoint skimage.data natural crops + procedural continuous-tone scenes) at 32x32 and 128x128 across 3 seeds for direct before/after comparison against cpu_matrix.json.",
+  "output": "outputs/matrix_mixed_cpu",
+  "dataset_mode": "mixed",
+  "seeds": [42, 123, 456],
+  "ood_samples_per_image": 1,
+  "specs": [
+    {
+      "image_size": 32,
+      "epochs": 25,
+      "batch_size": 4,
+      "lr": 0.001,
+      "samples_per_image": 1,
+      "patience": 0,
+      "min_delta": 0.0
+    },
+    {
+      "image_size": 128,
+      "epochs": 15,
+      "batch_size": 4,
+      "lr": 0.001,
+      "samples_per_image": 1,
+      "patience": 0,
+      "min_delta": 0.0
+    }
+  ]
+}
