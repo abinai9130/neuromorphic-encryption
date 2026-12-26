@@ -14,7 +14,11 @@ import numpy as np
 from numpy.fft import fft2, ifft2, fftshift
 
 
-def generate_speckle_pattern(image: np.ndarray, random_phase_seed: int = None) -> np.ndarray:
+def generate_speckle_pattern(
+    image: np.ndarray,
+    random_phase_seed: int = None,
+    key_bytes=None,
+) -> np.ndarray:
     """
     Simulate coherent scattering to produce a speckle pattern from a plaintext image.
 
@@ -23,12 +27,18 @@ def generate_speckle_pattern(image: np.ndarray, random_phase_seed: int = None) -
 
     Args:
         image: 2D numpy array (grayscale, float [0,1]), the plaintext.
-        random_phase_seed: Seed for reproducible random phase (acts as part of the "key").
+        random_phase_seed: Legacy 32-bit seed for reproducible random phase.
+        key_bytes: Optional 256-bit key material (uses HMAC-SHA256 + PCG64,
+                   takes precedence over random_phase_seed).
 
     Returns:
         speckle: 2D numpy array, the speckle intensity pattern (ciphertext basis).
     """
-    if random_phase_seed is not None:
+    if key_bytes is not None:
+        from utils.crypto import phase_rng_from_key
+
+        rng = phase_rng_from_key(key_bytes, domain="speckle-phase-v1")
+    elif random_phase_seed is not None:
         rng = np.random.RandomState(random_phase_seed)
     else:
         rng = np.random.RandomState()
@@ -131,7 +141,8 @@ def compute_autocorrelation(accumulated_events: np.ndarray) -> np.ndarray:
 
 def encrypt_image(image: np.ndarray, key_seed: int = 42,
                   num_shifts: int = 3, shift_pixels: int = 2,
-                  event_threshold: float = 0.2) -> tuple:
+                  event_threshold: float = 0.2,
+                  key_bytes=None) -> tuple:
     """
     Full encryption pipeline: plaintext image → autocorrelation ciphertext.
 
@@ -143,17 +154,22 @@ def encrypt_image(image: np.ndarray, key_seed: int = 42,
 
     Args:
         image: 2D numpy array (grayscale, float [0,1]).
-        key_seed: Random seed (encryption key).
+        key_seed: Legacy 32-bit random seed (used when key_bytes is None).
         num_shifts: Number of shifted frames (motion simulation).
         shift_pixels: Pixels to shift per frame.
         event_threshold: Event camera threshold.
+        key_bytes: Optional 256-bit key material (HMAC-SHA256 + PCG64).
 
     Returns:
         autocorrelation: The encrypted representation (input to U-Net).
         intermediates: Dict with speckle, events, etc. for visualization.
     """
     # Step 1: Generate speckle pattern
-    speckle = generate_speckle_pattern(image, random_phase_seed=key_seed)
+    speckle = generate_speckle_pattern(
+        image,
+        random_phase_seed=key_seed,
+        key_bytes=key_bytes,
+    )
 
     # Step 2: Create shifted frames (simulating object motion on translation stage)
     frames = [speckle]
@@ -172,6 +188,7 @@ def encrypt_image(image: np.ndarray, key_seed: int = 42,
         'accumulated_events': accumulated_events,
         'autocorrelation': autocorr,
         'key_seed': key_seed,
+        'key_mode': '256bit-hmac-pcg64' if key_bytes is not None else 'legacy-32bit-randomstate',
         'num_shifts': num_shifts,
         'shift_pixels': shift_pixels,
         'event_threshold': event_threshold,

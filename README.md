@@ -188,6 +188,10 @@ yourself on any checkpoint with:
 
 ```bash
 python evaluate_security.py --model checkpoints/best_model.pth --num-images 5 --num-alt-seeds 10 --output outputs/security
+
+# Train and evaluate the 256-bit FiLM key-conditioned U-Net + AEAD wrapper
+python train_keyed.py --image_size 32 --epochs 25 --samples_per_image 2 --checkpoint_dir checkpoints/keyed_32
+python evaluate_security.py --model checkpoints/keyed_32/best_model.pth --num-images 5 --num-alt-seeds 10 --output outputs/security_keyed
 ```
 
 ### Multi-seed resolution matrix & OOD evaluation

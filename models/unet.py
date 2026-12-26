@@ -102,6 +102,110 @@ class UNet(nn.Module):
         return x
 
 
+class FiLMLayer(nn.Module):
+    """Feature-wise Linear Modulation conditioned on a secret key embedding."""
+
+    def __init__(self, key_embed_dim: int, channels: int):
+        super().__init__()
+        self.proj = nn.Linear(key_embed_dim, channels * 2)
+        # Initialize near identity so early training mirrors standard U-Net
+        nn.init.zeros_(self.proj.weight)
+        nn.init.zeros_(self.proj.bias)
+
+    def forward(self, features: torch.Tensor, key_embed: torch.Tensor) -> torch.Tensor:
+        params = self.proj(key_embed)
+        gamma, beta = params.chunk(2, dim=1)
+        gamma = 1.0 + gamma.unsqueeze(-1).unsqueeze(-1)
+        beta = beta.unsqueeze(-1).unsqueeze(-1)
+        return gamma * features + beta
+
+
+class KeyedUNet(nn.Module):
+    """Key-conditioned U-Net using FiLM modulation at bottleneck and decoder stages.
+
+    Expects ``forward(x, key_vec)`` where ``key_vec`` is a ``(B, key_dim)``
+    conditioning vector derived from a 256-bit key via ``utils.crypto.derive_key_vector``.
+
+    Security caveat: FiLM conditioning enforces behavioral key dependence for
+    this trained decoder (wrong keys collapse when trained with contrastive
+    wrong-key supervision), NOT information-theoretic confidentiality if an
+    attacker has direct access to unencrypted autocorrelation inputs. Pair with
+    ``utils.crypto.encrypt_autocorrelation`` for cryptographic confidentiality.
+    """
+
+    def __init__(
+        self,
+        in_channels: int = 1,
+        out_channels: int = 1,
+        features=None,
+        key_dim: int = 64,
+        key_embed_dim: int = 128,
+    ):
+        super().__init__()
+        if features is None:
+            features = [32, 64, 128, 256]
+        self.key_dim = key_dim
+        self.key_embed_dim = key_embed_dim
+
+        self.key_encoder = nn.Sequential(
+            nn.Linear(key_dim, key_embed_dim),
+            nn.SiLU(),
+            nn.Linear(key_embed_dim, key_embed_dim),
+            nn.SiLU(),
+        )
+
+        self.encoder_blocks = nn.ModuleList()
+        self.decoder_blocks = nn.ModuleList()
+        self.decoder_films = nn.ModuleList()
+        self.upconvs = nn.ModuleList()
+        self.pool = nn.MaxPool2d(2, 2)
+
+        prev_ch = in_channels
+        for f in features:
+            self.encoder_blocks.append(DoubleConv(prev_ch, f))
+            prev_ch = f
+
+        bottleneck_ch = features[-1] * 2
+        self.bottleneck = DoubleConv(features[-1], bottleneck_ch)
+        self.bottleneck_film = FiLMLayer(key_embed_dim, bottleneck_ch)
+
+        for f in reversed(features):
+            self.upconvs.append(nn.ConvTranspose2d(f * 2, f, kernel_size=2, stride=2))
+            self.decoder_blocks.append(DoubleConv(f * 2, f))
+            self.decoder_films.append(FiLMLayer(key_embed_dim, f))
+
+        self.final_conv = nn.Conv2d(features[0], out_channels, kernel_size=1)
+
+    def forward(self, x: torch.Tensor, key_vec: torch.Tensor) -> torch.Tensor:
+        if key_vec.ndim != 2 or key_vec.size(0) != x.size(0) or key_vec.size(1) != self.key_dim:
+            raise ValueError(
+                f"Expected key_vec shape ({x.size(0)}, {self.key_dim}), got {tuple(key_vec.shape)}"
+            )
+        key_embed = self.key_encoder(key_vec)
+
+        skip_connections = []
+        for enc in self.encoder_blocks:
+            x = enc(x)
+            skip_connections.append(x)
+            x = self.pool(x)
+
+        x = self.bottleneck(x)
+        x = self.bottleneck_film(x, key_embed)
+
+        skip_connections = skip_connections[::-1]
+        for i in range(len(self.decoder_blocks)):
+            x = self.upconvs[i](x)
+            skip = skip_connections[i]
+            if x.shape != skip.shape:
+                x = F.interpolate(x, size=skip.shape[2:], mode='bilinear', align_corners=True)
+            x = torch.cat([skip, x], dim=1)
+            x = self.decoder_blocks[i](x)
+            x = self.decoder_films[i](x, key_embed)
+
+        x = self.final_conv(x)
+        return torch.sigmoid(x)
+
+
 class NPCCLoss(nn.Module):
     """
     Negative Pearson Correlation Coefficient Loss.

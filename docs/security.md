@@ -59,6 +59,49 @@ Differential tests on the final autocorrelation:
 
 ## 5. Limitations & Path to Real Security Claims
 
-1. **Scope accurately:** Present the current pipeline as **simulated speckle-event reconstruction**, not cryptographic encryption.
-2. **To introduce real key dependence:** Replace the 32-bit `RandomState` seed with a CSPRNG/full secret phase mask, remove the phase-erasing autocorrelation before decryption or add an authenticated keyed layer (e.g., AES-GCM / ChaCha20-Poly1305) around the optical representation, and condition the decoder on key-specific transforms so wrong-key PCC collapses near `0`.
+1. **Scope accurately:** Present the legacy `UNet` pipeline as **simulated speckle-event reconstruction**, not cryptographic encryption.
+2. **Real key dependence (implemented in Section 6 below):** Upgrade the 32-bit `RandomState` seed to a 256-bit `HMAC-SHA256` + PCG64 key path, condition the decoder via FiLM modulation (`KeyedUNet`) trained with contrastive wrong-key collapse, and wrap transmitted autocorrelations in a 256-bit authenticated cipher (`HMAC-SHA256-CTR-EtM`).
 3. **Scale the benchmark:** Re-run `evaluate_security.py` on higher-resolution (`128×128` / `256×256`), fully converged checkpoints across multiple training seeds and external datasets.
+
+## 6. Implemented Remediation: 256-bit `KeyedUNet` + AEAD Wrapper
+
+We implemented all three upgrades while keeping the legacy keyless `UNet` intact for baseline comparison:
+
+- **256-bit key path ([`utils/crypto.py`](../utils/crypto.py)):** replaces 32-bit `RandomState` seeds (`2^32`) with 32-byte keys (`2^256`, infeasible to brute force), `HMAC-SHA256` → PCG64 phase masks (`encrypt_image(..., key_bytes=...)`), and `HMAC-SHA256` counter-mode FiLM conditioning embeddings (`derive_key_vector`).
+- **FiLM key-conditioned decoder ([`KeyedUNet`](../models/unet.py) + [`train_keyed.py`](../train_keyed.py)):** injects key-derived `(γ, β)` modulation at the bottleneck and every decoder stage, trained with contrastive wrong-key supervision (50% single-bit-flipped keys, 50% random 256-bit keys) pushing wrong-key reconstructions to uncorrelated noise.
+- **256-bit AEAD wrapper (`encrypt_autocorrelation` / `decrypt_autocorrelation`):** `HMAC-SHA256-CTR-EtM` with a fresh 128-bit random nonce and 256-bit authentication tag (zero external dependencies; for production use AES-256-GCM / ChaCha20-Poly1305 from a vetted library such as `cryptography`).
+
+### Measured `KeyedUNet` Right-Key vs. Wrong-Key Results (`32×32`, 25 epochs, `n = 5` held-out sources, `10` wrong keys each)
+
+Reproduce:
+
+```bash
+python train_keyed.py --image_size 32 --epochs 25 --samples_per_image 2 --batch_size 4 --wrong_weight 1.5 --save_dir outputs/keyed_32 --checkpoint_dir checkpoints/keyed_32
+python evaluate_security.py --model checkpoints/keyed_32/best_model.pth --num-images 5 --num-alt-seeds 10 --output outputs/security_keyed
+```
+
+| Condition | Finite `n` | PCC (mean ± SD) | SSIM (mean ± SD) | PSNR dB (mean ± SD) |
+| --- | ---: | ---: | ---: | ---: |
+| Trained `KeyedUNet` (true 256-bit key) | 5 | **`0.7727 ± 0.0300`** | **`0.2018 ± 0.0479`** | **`11.09 ± 1.42`** |
+| Trained `KeyedUNet` (1-bit-flipped keys) | 50 | **`0.1429 ± 0.2416`** | `0.0349 ± 0.0431` | `6.42 ± 0.80` |
+| Trained `KeyedUNet` (random 256-bit wrong keys) | 50 | **`0.1041 ± 0.1985`** | `0.0326 ± 0.0439` | `6.25 ± 0.57` |
+| Untrained `KeyedUNet` baseline | 5 | `-0.0344 ± 0.1848` | `0.0417 ± 0.0870` | `6.63 ± 0.28` |
+| Raw autocorrelation baseline | 5 | `0.1401 ± 0.0941` | `0.0198 ± 0.0124` | `8.75 ± 1.91` |
+
+* **Paired `ΔPCC` (true key − 1-bit-flipped keys):** **`+0.6298 ± 0.1176`** (vs. `+0.0052 ± 0.0101` for legacy keyless `UNet` — **~121× larger**)
+* **Paired `ΔPCC` (true key − random wrong keys):** **`+0.6686 ± 0.1244`** (**~129× larger**)
+* **Single-bit sensitivity caveat:** While FiLM conditioning creates strong *behavioral* key dependence inside this trained decoder (even a 1-bit key flip collapses mean PCC from `0.77` to `0.14`), it **does not** protect an unencrypted autocorrelation from an adversary who ignores the decoder and trains a separate keyless attacker U-Net. Always wrap the transmitted autocorrelation with the AEAD layer below for real confidentiality.
+
+### Measured AEAD-Wrapped Ciphertext Metrics (`HMAC-SHA256-CTR-EtM`, `n = 5` held-out sources)
+
+| Metric | Raw Autocorrelation | AEAD-Wrapped Ciphertext | Ideal 8-bit |
+| --- | ---: | ---: | ---: |
+| Shannon entropy (bits) | `5.22 ± 0.27` | **`7.81 ± 0.02`** | `8.00` |
+| Adjacent correlation (H / V / D) | `0.447 / 0.330 / 0.224` | **`0.015 / -0.023 / 0.009`** | `0.000` |
+| 1-bit key change NPCR | `97.19% ± 0.90%` | **`99.59% ± 0.04%`** | `99.61%` |
+| 1-bit key change UACI | `4.90% ± 1.99%` | **`33.29% ± 0.79%`** | `33.33%` |
+| 1-px plaintext flip NPCR (fresh nonce) | `91.17% ± 1.87%` | **`99.57% ± 0.22%`** | `99.61%` |
+| 1-px plaintext flip UACI (fresh nonce) | `1.56% ± 0.27%` | **`32.92% ± 0.85%`** | `33.33%` |
+| Wrong-key rejection (`50` trials) | `0%` | **`100% (50/50)`** | `100%` |
+| 1-bit tamper rejection (`50` trials) | `0%` | **`100% (50/50)`** | `100%` |
+
