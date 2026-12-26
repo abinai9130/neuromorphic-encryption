@@ -190,6 +190,20 @@ yourself on any checkpoint with:
 python evaluate_security.py --model checkpoints/best_model.pth --num-images 5 --num-alt-seeds 10 --output outputs/security
 ```
 
+### Multi-seed resolution matrix & OOD evaluation
+
+See [docs/experiments.md](docs/experiments.md) for the multi-seed `32×32`,
+`128×128`, and `256×256` CPU results (held-out ID test vs. unseen fonts and
+natural grayscale `skimage.data` images) plus GPU paper-scale instructions:
+
+```bash
+# Reproducible CPU matrix (32, 128, 256 × 3 seeds)
+python run_experiments.py --config examples/experiments/cpu_matrix.json --skip-existing
+
+# Full paper-scale GPU matrix (128, 256 × 5 seeds, optional external MNIST/Fashion-MNIST folder)
+python run_experiments.py --config examples/experiments/gpu_paper_scale.json --ood-dir data/mnist_png --skip-existing
+```
+
 ### Evaluate measured images
 
 Install the updated dependencies with the setup command above. Put aligned

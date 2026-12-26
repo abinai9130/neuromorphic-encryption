@@ -1,0 +1,35 @@
+{
+  "description": "Reproducible multi-seed CPU experiment matrix (32, 128, 256 x 3 seeds) with held-out ID test and zero-download OOD evaluation.",
+  "output": "outputs/matrix_cpu",
+  "seeds": [42, 123, 456],
+  "ood_samples_per_image": 1,
+  "specs": [
+    {
+      "image_size": 32,
+      "epochs": 20,
+      "batch_size": 4,
+      "lr": 0.001,
+      "samples_per_image": 2,
+      "patience": 0,
+      "min_delta": 0.0
+    },
+    {
+      "image_size": 128,
+      "epochs": 15,
+      "batch_size": 4,
+      "lr": 0.001,
+      "samples_per_image": 1,
+      "patience": 0,
+      "min_delta": 0.0
+    },
+    {
+      "image_size": 256,
+      "epochs": 8,
+      "batch_size": 4,
+      "lr": 0.001,
+      "samples_per_image": 1,
+      "patience": 0,
+      "min_delta": 0.0
+    }
+  ]
+}

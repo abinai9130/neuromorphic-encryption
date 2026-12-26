@@ -1,0 +1,26 @@
+{
+  "description": "Full paper-scale GPU experiment matrix (128x128 and 256x256 x 5 seeds, 8 scattering conditions, early stopping) with held-out ID test and OOD evaluation. Pass --ood-dir data/mnist_png or data/fashion_mnist_png to include external datasets.",
+  "output": "outputs/matrix_gpu_paper_scale",
+  "seeds": [42, 123, 456, 789, 1024],
+  "ood_samples_per_image": 4,
+  "specs": [
+    {
+      "image_size": 128,
+      "epochs": 50,
+      "batch_size": 8,
+      "lr": 0.001,
+      "samples_per_image": 8,
+      "patience": 10,
+      "min_delta": 0.0005
+    },
+    {
+      "image_size": 256,
+      "epochs": 50,
+      "batch_size": 8,
+      "lr": 0.001,
+      "samples_per_image": 8,
+      "patience": 10,
+      "min_delta": 0.0005
+    }
+  ]
+}
