@@ -181,6 +181,15 @@ measures reconstruction fidelity. It cannot establish authentication or
 encryption security. The demo returns `alternate_seed_correlation` in place
 of the old wrong-key score and drops the authentication flag.
 
+See [docs/security.md](docs/security.md) for the threat model, key-space
+reality check (32-bit `RandomState` seed vs. theoretical phase mask), baseline
+comparisons, and measured entropy / correlation / NPCR / UACI results. Run it
+yourself on any checkpoint with:
+
+```bash
+python evaluate_security.py --model checkpoints/best_model.pth --num-images 5 --num-alt-seeds 10 --output outputs/security
+```
+
 ### Evaluate measured images
 
 Install the updated dependencies with the setup command above. Put aligned

@@ -106,6 +106,7 @@ def run_full_pipeline(image: np.ndarray, model, device, key_seed: int = 42,
     alternate_dec = decrypt_image(model, alternate, device)
     alternate_corr = pcc(image, alternate_dec)
     print(f"    Alternate seed PCC: {alternate_corr:.4f}")
+    print("    (Note: run evaluate_security.py for multi-seed key-sensitivity and crypto metrics.)")
 
     # === VISUALIZATION ===
     print("\n[5] GENERATING VISUALIZATION...")
