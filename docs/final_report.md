@@ -16,16 +16,19 @@ from remaining GPU and physical-lab items.
 
 ---
 
-## 1. Multi-Seed Reconstruction Matrix (`UNet`, Synthetic Baseline)
+## 1. Multi-Seed Reconstruction Matrix (`UNet`, CPU + Full GPU Paper-Scale)
 
 Details: [`docs/experiments.md`](experiments.md) · Runner: [`run_experiments.py`](../run_experiments.py)
 
-| Resolution | Epochs | Held-out ID PCC | OOD `unseen_fonts` PCC | OOD `natural_grayscale` PCC | Convergence Status (CPU, 3 seeds) |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| `32×32` | 20 | `0.6680 ± 0.1008` | `0.5514 ± 0.0073` | `-0.0305 ± 0.0056` | Plateaued (`val_loss = -0.5277 ± 0.0882`) |
-| `128×128` | 15 | `0.5902 ± 0.0779` | `0.4850 ± 0.0225` | `-0.0293 ± 0.0008` | Plateaued epochs 11–14 (`-0.4734 ± 0.0844`) |
-| `256×256` | 8 | `0.5487 ± 0.0726` | `0.4866 ± 0.0347` | `-0.0302 ± 0.0047` | Still improving (`-0.4198 ± 0.0827`) |
-| `256×256` | 16–20 | **`0.5739 ± 0.0563`** | `0.4570 ± 0.0179` | `-0.0303 ± 0.0015` | Early-stopped (`-0.4719 ± 0.0927`, `+0.67 dB` PSNR) |
+| Compute | Resolution | Seeds | Epochs / Mode | Held-out ID PCC / PSNR | OOD `unseen_fonts` PCC / PSNR | OOD MNIST PCC | OOD `natural_grayscale` PCC |
+| :--- | :--- | :---: | :--- | :---: | :---: | :---: | :---: |
+| CPU | `32×32` | 3 | 20 ep, `s/img=2` | `0.6680 ± 0.1008` / `11.25 dB` | `0.5514 ± 0.0073` / `12.50 dB` | — | `-0.0305 ± 0.0056` |
+| CPU | `128×128` | 3 | 15 ep, `s/img=1` | `0.5902 ± 0.0779` / `8.91 dB` | `0.4850 ± 0.0225` / `9.49 dB` | — | `-0.0293 ± 0.0008` |
+| CPU | `256×256` | 3 | 16–20 ep, `s/img=1` | `0.5739 ± 0.0563` / `9.15 dB` | `0.4570 ± 0.0179` / `9.38 dB` | — | `-0.0303 ± 0.0015` |
+| **T4 GPU** | **`128×128`** | **5** | **30.6 ep avg, `s/img=8`** | **`0.6025 ± 0.0582` / `17.34 dB`** | **`0.6699 ± 0.0068` / `20.94 dB`** | **`0.4763 ± 0.0282`** | `-0.0224 ± 0.0203` |
+| **T4 GPU** | **`256×256`** | **5** | **35.8 ep avg, `s/img=8`** | **`0.5993 ± 0.0815` / `16.03 dB`** | **`0.6598 ± 0.0123` / `19.15 dB`** | **`0.4793 ± 0.0227`** | `-0.0272 ± 0.0047` |
+
+*(Full GPU matrix ran on Google Colab `Tesla T4` via [`notebooks/gpu_paper_scale.ipynb`](../notebooks/gpu_paper_scale.ipynb); `4,000` MNIST evaluations per resolution — best digit `8` at `+0.570`, hardest `1` at `+0.402`.)*
 
 ## 2. Cryptographic & Key-Conditioning Upgrade (`KeyedUNet` + AEAD)
 
@@ -69,13 +72,11 @@ continuous-tone scenes; enforced by unit test):
   phase and contrast polarity (e.g., direct event-frame decoding or a reference
   beam), not data augmentation alone.
 
-## 4. Open Items (Require GPU or Physical Lab Data)
+## 4. Open Items (Require Physical Lab Data)
 
-1. **Paper-scale GPU matrix + external datasets (MNIST / Fashion-MNIST):** Run
-   [`notebooks/gpu_paper_scale.ipynb`](../notebooks/gpu_paper_scale.ipynb) with
-   [`requirements-gpu.txt`](../requirements-gpu.txt) (`torch==2.8.0+cu126`, 5
-   seeds, `samples_per_image=8`, 50 epochs) and fold the resulting
-   `matrix_summary.json` into [`docs/experiments.md`](experiments.md).
+1. ~~**Paper-scale GPU matrix + MNIST:**~~ **Completed** on Colab `Tesla T4`
+   (see §1 above and [`docs/experiments.md` §5](experiments.md#5-full-5-seed-paper-scale-gpu-matrix--mnist-tesla-t4)).
+   *(Optional: run with `EXPORT_EXTERNAL_DATASET = 'fashion_mnist'` for a second external dataset.)*
 2. **Real-world audit gaps ([`docs/audit.md`](audit.md)):**
    - Matched raw reference and reconstruction arrays for `evaluate_pairs.py`.
    - Original acquisition metadata (sensor model, laser wavelength, timing, cost).

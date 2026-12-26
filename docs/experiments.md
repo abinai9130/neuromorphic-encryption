@@ -182,3 +182,54 @@ python run_experiments.py --config examples/experiments/cpu_mixed_ood.json --siz
    natural-image reconstruction requires preserving phase/polarity (e.g., direct
    event-frame decoding or a reference beam) rather than data augmentation alone.
 
+## 5. Full 5-Seed Paper-Scale GPU Matrix + MNIST (`Tesla T4`)
+
+Executed via [`notebooks/gpu_paper_scale.ipynb`](../notebooks/gpu_paper_scale.ipynb)
+on Google Colab (`Tesla T4`, `torch 2.8.0+cu126`, Python `3.13.18`, `2` vCPUs)
+using [`examples/experiments/gpu_paper_scale.json`](../examples/experiments/gpu_paper_scale.json)
+(`128×128` and `256×256`, **5 seeds** `42, 123, 456, 789, 1024`,
+`samples_per_image = 8`, `50` epochs, early stopping `patience = 10`,
+`min_delta = 0.0005`, `ood_samples_per_image = 4`, plus **200 MNIST test PNGs**
+→ `800` external OOD pairs per seed).
+
+### Aggregated Results Across 5 Seeds (mean ± sample SD, `ddof=1`)
+
+| Resolution | Split | Seeds | Pairs/seed | PCC (mean ± SD) | SSIM (mean ± SD) | PSNR dB (mean ± SD) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| `128×128` | Held-out ID test | 5 | 40 | **`0.6025 ± 0.0582`** | `0.0453 ± 0.0191` | **`17.34 ± 4.62`** |
+| `128×128` | OOD: Unseen fonts | 5 | 96 | **`0.6699 ± 0.0068`** | `0.0211 ± 0.0137` | **`20.94 ± 3.15`** |
+| `128×128` | OOD: MNIST (`external_dir`) | 5 | 800 | **`0.4763 ± 0.0282`** | `0.0310 ± 0.0068` | **`11.38 ± 0.90`** |
+| `128×128` | OOD: Natural grayscale | 5 | 52 | `-0.0224 ± 0.0203` | `0.1666 ± 0.0208` | `8.65 ± 0.39` |
+| `256×256` | Held-out ID test | 5 | 40 | **`0.5993 ± 0.0815`** | `0.0358 ± 0.0194` | **`16.03 ± 4.17`** |
+| `256×256` | OOD: Unseen fonts | 5 | 96 | **`0.6598 ± 0.0123`** | `0.0107 ± 0.0072` | **`19.15 ± 2.72`** |
+| `256×256` | OOD: MNIST (`external_dir`) | 5 | 800 | **`0.4793 ± 0.0227`** | `0.0399 ± 0.0087` | **`11.63 ± 0.41`** |
+| `256×256` | OOD: Natural grayscale | 5 | 52 | `-0.0272 ± 0.0047` | `0.2441 ± 0.0201` | `8.56 ± 0.39` |
+
+### Convergence & Timing (`Tesla T4`, `num_workers=0`)
+
+| Resolution | Best Val Loss (mean ± SD) | Val Loss Range | Epochs Completed | Train Time / Seed |
+| :--- | :---: | :---: | :---: | :---: |
+| `128×128` | **`-0.5445 ± 0.0911`** | `[-0.6977, -0.4598]` | `30.6 ± 8.5` (22–44) | `146.2 ± 39.2 s` (~`2.4 min`) |
+| `256×256` | **`-0.5305 ± 0.0920`** | `[-0.6835, -0.4405]` | `35.8 ± 7.9` (27–45) | `496.2 ± 110.2 s` (~`8.3 min`) |
+
+### Key GPU Findings
+
+1. **Massive jump in PSNR and unseen-font generalization:** Compared to the
+   low-budget CPU runs (`samples_per_image=1`), full GPU training
+   (`samples_per_image=8`, early stopping) lifted `128×128` held-out ID PSNR by
+   **`+8.43 dB`** (`8.91 → 17.34 dB`), `256×256` ID PSNR by **`+6.88 dB`**
+   (`9.15 → 16.03 dB`), and `unseen_fonts` PCC by **`+0.185` to `+0.203`**
+   (`0.485 → 0.670` at `128×128`, `0.457 → 0.660` at `256×256`, with razor-tight
+   cross-seed SD `0.007–0.012`).
+2. **Real external MNIST transfer (`4,000` evaluations/resolution):** Without
+   ever seeing handwritten digits during training, the model achieves **`0.4763 ±
+   0.0282`** PCC (`11.38 dB`) at `128×128` and **`0.4793 ± 0.0227`** PCC
+   (`11.63 dB`) at `256×256`. Per-digit mean PCC across all 5 seeds:
+   - Best: **`8`** (`+0.563` / `+0.570`), **`4`** (`+0.525` / `+0.534`), **`9`** (`+0.530` / `+0.527`), **`6`** (`+0.515` / `+0.531`)
+   - Hardest: **`1`** (`+0.402` / `+0.411`), **`2`** (`+0.440` / `+0.447`), **`5`** (`+0.447` / `+0.446`)
+3. **Natural-grayscale limit holds at full GPU scale:** Even after 30–45 epochs
+   with 8× scattering conditions and 5 seeds, `natural_grayscale` remains flat
+   at **`-0.0224 ± 0.0203`** (`128×128`) and **`-0.0272 ± 0.0047`**
+   (`256×256`), confirming Section 4's physics conclusion.
+
+
